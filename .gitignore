@@ -52,3 +52,7 @@ logs
 # Local archives
 openclaw_project_*.zip
 openclaw_project_*.tar.gz
+
+# Codex / Superpowers isolated execution state
+.superpowers/
+.worktrees/
