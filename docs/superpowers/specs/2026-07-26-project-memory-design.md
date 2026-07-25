@@ -257,13 +257,27 @@ authority_rank
 valid_from
 valid_to
 supersedes_version_id
-embedding
-embedding_model_version
 curator_version
 created_at
 ```
 
 Changing a formal memory creates a new version. Historical versions are never overwritten.
+
+#### `memory_embeddings`
+
+Stores version embeddings separately so two embedding generations can coexist during a background rebuild:
+
+```text
+id
+version_id
+generation
+model
+dimension
+embedding              variable-dimension vector
+created_at
+```
+
+The database enforces one embedding per `(version_id, generation)`. Each active generation has a partial expression index that casts to its configured dimension. Search reads only the generation recorded in `project_memory_state`.
 
 #### `memory_sources`
 
@@ -454,9 +468,9 @@ PostgreSQL stores normalized lexical tokens produced by the Python service and i
 
 ### Vector Retrieval
 
-`pgvector` retrieves semantically related content. One embedding model and dimensionality are active per deployment generation. Every version records `embedding_model_version`.
+`pgvector` retrieves semantically related content. One embedding model and dimensionality are active per deployment generation. Every embedding row records its model, dimension, and generation.
 
-Changing the embedding model creates a new index generation in the background. Old and new vector spaces are never compared directly.
+Changing the embedding model creates new embedding rows and a new partial index generation in the background. After completeness validation, one transaction switches `project_memory_state.embedding_generation`. Old and new vector spaces are never compared directly.
 
 ### Fusion and Rerank
 
