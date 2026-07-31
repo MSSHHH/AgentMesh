@@ -6,6 +6,7 @@ import zipfile
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import Field
@@ -24,6 +25,87 @@ from shrimpcrab.storage.paths import normalize_logical_path
 from shrimpcrab.storage.snapshots import SnapshotManifest, SnapshotStore
 
 SessionDependency = Callable[[], AsyncIterator[AsyncSession]]
+
+PROJECT_FILE_IGNORED_DIRS = frozenset(
+    {".git", ".hg", ".svn", ".next", ".openclaw", "build", "dist", "node_modules"}
+)
+
+
+def _build_project_file_tree(
+    entries: list[Any],
+    *,
+    project_id: str,
+    prefix: str = "",
+) -> dict[str, Any]:
+    """Build the product-owned ProjectFileTree shape consumed by the frontend.
+
+    The legacy TypeScript backend exposes:
+      {"projectId", "root": {name, path, relativePath, isDirectory,
+       size, modifiedAt, children[]}, "truncated", "totalEntries"}
+    """
+
+    def node(name: str, full_path: str, *, is_dir: bool, size: int = 0) -> dict[str, Any]:
+        return {
+            "name": name,
+            "path": full_path,
+            "relativePath": full_path,
+            "isDirectory": is_dir,
+            "size": size,
+            "modifiedAt": "",
+            "children": [] if is_dir else None,
+        }
+
+    nodes: dict[str, dict[str, Any]] = {}
+    total = 0
+    for entry in sorted(entries, key=lambda item: item.path):
+        rel = entry.path
+        if prefix and not (rel == prefix or rel.startswith(prefix + "/")):
+            continue
+        if rel == prefix:
+            continue
+        parts = rel.split("/")
+        if any(part in PROJECT_FILE_IGNORED_DIRS for part in parts[:-1]):
+            continue
+        if ".openclaw-project.json" in parts:
+            continue
+        total += 1
+        parent: dict[str, Any] | None = None
+        current_path = ""
+        for index, part in enumerate(parts):
+            current_path = f"{current_path}/{part}" if current_path else part
+            if current_path not in nodes:
+                is_last = index == len(parts) - 1
+                nodes[current_path] = node(
+                    part,
+                    current_path,
+                    is_dir=not is_last,
+                    size=entry.size if is_last else 0,
+                )
+            current_node = nodes[current_path]
+            if parent is not None:
+                siblings = parent.setdefault("children", [])
+                if current_node not in siblings:
+                    siblings.append(current_node)
+            parent = current_node
+
+    if prefix:
+        root_node = nodes.get(prefix)
+        if root_node is None:
+            root_node = node(prefix.rsplit("/", 1)[-1], prefix, is_dir=True)
+    else:
+        root_node = node("", "", is_dir=True)
+        root_node["children"] = [
+            child
+            for child in nodes.values()
+            if "/" not in child["relativePath"]
+        ]
+
+    return {
+        "projectId": project_id,
+        "root": root_node,
+        "truncated": False,
+        "totalEntries": total,
+    }
 
 
 class ProjectRequest(ApiModel):
@@ -193,18 +275,12 @@ def create_project_router(
         project = await _owned_project(session, principal, project_id)
         manifest = await _manifest(snapshots, principal, project)
         prefix = normalize_logical_path(path) + "/" if path else ""
-        entries = [
-            {
-                "name": entry.path.rsplit("/", 1)[-1],
-                "path": entry.path,
-                "type": "file",
-                "size": entry.size,
-                "sha256": entry.sha256,
-            }
-            for entry in manifest.entries
-            if entry.path.startswith(prefix)
-        ]
-        return {"tree": entries}
+        tree = _build_project_file_tree(
+            manifest.entries,
+            project_id=project_id,
+            prefix=prefix.rstrip("/"),
+        )
+        return {"tree": tree}
 
     @router.get("/{project_id}/files/content")
     async def file_content(
@@ -267,11 +343,21 @@ def create_project_router(
                     ),
                 )
                 archive.writestr(entry.path, stored.content)
+        # Non-ASCII project names must not break HTTP header encoding:
+        # provide an ASCII fallback plus an RFC 5987 encoded filename.
+        ascii_name = project.name.encode("ascii", "ignore").decode()
+        safe_name = (
+            "".join(c for c in ascii_name if c.isalnum() or c in "._-").strip("._-")
+            or "project"
+        )
         return Response(
             buffer.getvalue(),
             media_type="application/zip",
             headers={
-                "Content-Disposition": f'attachment; filename="{project.name}.zip"',
+                "Content-Disposition": (
+                    f'attachment; filename="{safe_name}.zip"; '
+                    f"filename*=UTF-8''{quote(project.name + '.zip')}"
+                ),
                 "X-OpenClaw-File-Count": str(len(manifest.entries)),
             },
         )
