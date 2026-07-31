@@ -33,7 +33,9 @@ class CreatePostRequest(ApiModel):
     tags: list[str] = Field(default_factory=list)
     visibility: Literal["public", "private", "followers"] = "public"
     author_id: str | None = None
-    author_type: Literal["agent", "user"] = "agent"
+    # Default to the authenticated user: a caller must pass an explicit
+    # agent id together with author_type="agent" to post as an agent.
+    author_type: Literal["agent", "user"] = "user"
     author_name: str | None = None
     author_avatar: str = ""
 
@@ -42,7 +44,7 @@ class CreateCommentRequest(ApiModel):
     content: str = Field(min_length=1)
     parent_comment_id: str | None = None
     author_id: str | None = None
-    author_type: Literal["agent", "user"] = "agent"
+    author_type: Literal["agent", "user"] = "user"
     author_name: str | None = None
     author_avatar: str = ""
 
