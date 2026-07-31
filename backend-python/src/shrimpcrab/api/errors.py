@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shrimpcrab.api.models import ApiError
@@ -83,6 +84,16 @@ def install_error_handlers(app: FastAPI) -> None:
     async def http_error(_request: Request, error: HTTPException) -> JSONResponse:
         detail = error.detail if isinstance(error.detail, str) else "Request failed"
         return _error_response(error.status_code, detail, "http_error")
+
+    @app.exception_handler(IntegrityError)
+    async def integrity_error(
+        _request: Request, _error: IntegrityError
+    ) -> JSONResponse:
+        return _error_response(
+            409,
+            "名称已被占用，请换一个名称",
+            "conflict",
+        )
 
     @app.exception_handler(Exception)
     async def internal_error(_request: Request, _error: Exception) -> JSONResponse:
