@@ -1,0 +1,48 @@
+groups:
+  - name: shrimpcrab
+    rules:
+      - alert: ShrimpCrabRequestErrors
+        expr: rate(shrimpcrab_http_requests_total{status_family="5xx"}[5m]) > 0.05
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "Python backend 5xx error rate is elevated"}
+      - alert: ShrimpCrabQueueAge
+        expr: shrimpcrab_job_oldest_age_seconds > 30
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "Durable queue is not draining"}
+      - alert: ShrimpCrabExpiredLeases
+        expr: shrimpcrab_leases_expired > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Worker leases have expired"}
+      - alert: ShrimpCrabProcessOrphan
+        expr: shrimpcrab_process_orphans > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "An Agent process tree was recorded as orphaned"}
+      - alert: ShrimpCrabDatabaseSaturation
+        expr: shrimpcrab_database_pool_checked_out / shrimpcrab_database_pool_size > 0.85
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Database connection pool is saturated"}
+      - alert: ShrimpCrabMetricsDatabaseFailure
+        expr: increase(shrimpcrab_metrics_database_errors_total[5m]) > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Metrics collector cannot query PostgreSQL"}
+      - alert: ShrimpCrabWorkerMissing
+        expr: up{job=~"shrimpcrab-.*worker"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "A Python worker heartbeat target is missing"}
+      - alert: ShrimpCrabStorageFailure
+        expr: increase(shrimpcrab_storage_failures_total[5m]) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "Object storage operations are failing"}
+      - alert: ShrimpCrabMemoryQualityDegraded
+        expr: increase(project_memory_search_degraded_total[15m]) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: "Project Memory retrieval is degrading repeatedly"}

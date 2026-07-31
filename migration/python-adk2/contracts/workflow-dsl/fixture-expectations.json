@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "valid": [
+    {
+      "file": "valid/linear.json",
+      "expectedErrors": []
+    },
+    {
+      "file": "valid/parallel.json",
+      "expectedErrors": []
+    },
+    {
+      "file": "valid/conditional.json",
+      "expectedErrors": []
+    },
+    {
+      "file": "valid/cyclic.json",
+      "expectedErrors": []
+    },
+    {
+      "file": "valid/handoff.json",
+      "expectedErrors": []
+    },
+    {
+      "file": "valid/fallback.json",
+      "expectedErrors": []
+    }
+  ],
+  "invalid": [
+    {
+      "file": "invalid/unsupported-version.json",
+      "expectedErrors": [
+        "unsupported_schema_version"
+      ]
+    },
+    {
+      "file": "invalid/missing-start.json",
+      "expectedErrors": [
+        "invalid_start_count",
+        "entry_not_start"
+      ]
+    },
+    {
+      "file": "invalid/duplicate-node-id.json",
+      "expectedErrors": [
+        "duplicate_node_id",
+        "self_loop"
+      ]
+    },
+    {
+      "file": "invalid/missing-edge-target.json",
+      "expectedErrors": [
+        "missing_edge_target",
+        "end_unreachable"
+      ]
+    },
+    {
+      "file": "invalid/condition-missing-no.json",
+      "expectedErrors": [
+        "missing_agent",
+        "condition_missing_no"
+      ]
+    },
+    {
+      "file": "invalid/cycle-declared-as-dag.json",
+      "expectedErrors": [
+        "cycle_requires_state_machine"
+      ]
+    },
+    {
+      "file": "invalid/state-machine-without-max-iterations.json",
+      "expectedErrors": [
+        "max_iterations_required"
+      ]
+    },
+    {
+      "file": "invalid/zero-concurrency.json",
+      "expectedErrors": [
+        "max_concurrency_minimum"
+      ]
+    }
+  ]
+}

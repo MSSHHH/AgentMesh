@@ -1,0 +1,306 @@
+{
+  "generatedAt": "2026-07-31T14:46:33.302752+00:00",
+  "legacyEvidence": "migration/python-adk2/contracts/http-fixtures.json",
+  "pythonBaseUrl": "http://127.0.0.1:3002",
+  "summary": {
+    "scenarios": 26,
+    "matched": 26,
+    "failed": 0,
+    "allowlistedCases": 14
+  },
+  "routeCoverage": {
+    "legacyEndpoints": 110,
+    "matchedEndpoints": 110,
+    "missingEndpoints": [],
+    "pythonOnlyEndpoints": [
+      {
+        "method": "GET",
+        "path": "/api/agents/{}/avatar/content"
+      },
+      {
+        "method": "GET",
+        "path": "/health/dependencies"
+      },
+      {
+        "method": "GET",
+        "path": "/health/live"
+      },
+      {
+        "method": "GET",
+        "path": "/health/ready"
+      },
+      {
+        "method": "GET",
+        "path": "/internal/v1/workflow-executions/{}/memory-sources/{}"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/conversations/{}/state"
+      }
+    ]
+  },
+  "results": [
+    {
+      "case": "root/health",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "root/avatar-missing",
+      "matched": true,
+      "status": 401,
+      "expectedStatus": 401,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "auth/register",
+      "matched": true,
+      "status": 201,
+      "expectedStatus": 201,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "auth/login-invalid",
+      "matched": true,
+      "status": 401,
+      "expectedStatus": 401,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "agents/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "agents/missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "conversations/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "conversations/missing-agent",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "upload/template",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "upload/template"
+      ]
+    },
+    {
+      "case": "upload/missing-name",
+      "matched": true,
+      "status": 400,
+      "expectedStatus": 400,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "market/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "market/missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "social/feed",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "social/missing-post",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "profile/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "profile/invalid-file",
+      "matched": true,
+      "status": 400,
+      "expectedStatus": 400,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "providers/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "providers/missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "workflows/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "workflows/missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "projects/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "projects/missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "architectures/list",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "architectures/legacy-alias-missing",
+      "matched": true,
+      "status": 404,
+      "expectedStatus": 404,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    },
+    {
+      "case": "integrations/public-callback",
+      "matched": true,
+      "status": 200,
+      "expectedStatus": 200,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": []
+    },
+    {
+      "case": "integrations/invalid-scope",
+      "matched": true,
+      "status": 400,
+      "expectedStatus": 400,
+      "contentType": "application/json",
+      "expectedContentType": "application/json",
+      "allowedDifferences": [
+        "additive-error-metadata"
+      ]
+    }
+  ]
+}

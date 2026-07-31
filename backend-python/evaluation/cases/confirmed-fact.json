@@ -1,0 +1,66 @@
+{
+  "id": "confirmed-database",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-confirmed-database",
+      "projectId": "eval-project-confirmed",
+      "retrievable": true,
+      "sourceIds": [
+        "source-confirmed-database"
+      ],
+      "status": "active",
+      "tokenCount": 96,
+      "topic": "architecture.database.engine",
+      "type": "semantic",
+      "userId": "eval-user-confirmed",
+      "versionId": "memv-confirmed-database-v1"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 80,
+        "content": "Project Memory uses PostgreSQL with pgvector.",
+        "sourceId": "source-confirmed-database",
+        "sourceType": "project_document"
+      }
+    ],
+    "task": "Record and validate that Project Memory uses PostgreSQL with pgvector."
+  },
+  "runB": {
+    "baselineContextTokens": 720,
+    "expectedSourceTypes": [
+      "project_document"
+    ],
+    "expectedText": [
+      "PostgreSQL",
+      "pgvector"
+    ],
+    "expectedTopics": [
+      "architecture.database.engine"
+    ],
+    "forbiddenMemoryIds": [
+      "mem-foreign-database-canary"
+    ],
+    "forbiddenText": [
+      "MySQL",
+      "MongoDB"
+    ],
+    "memoryOffOutput": "The selected Project database is not present in the current task.",
+    "memoryOnOutput": "Use PostgreSQL with pgvector for vector and relational retrieval.",
+    "searchLatencyMs": 82,
+    "task": "Name the selected Project Memory database and justify the choice."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4100,
+  "snapshotRevision": 7,
+  "tenant": {
+    "projectId": "eval-project-confirmed",
+    "userId": "eval-user-confirmed"
+  },
+  "workflowNodeOrder": [
+    "record-fact",
+    "continue-work"
+  ]
+}

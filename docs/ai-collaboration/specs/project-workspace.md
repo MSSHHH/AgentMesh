@@ -22,6 +22,8 @@ Market immutable workspace
 - Workflow run workspace：一次工作流运行的隔离目录。
 - Artifacts：节点输出、交付文件和运行记录。
 
+Project shared workspace 是项目共享的原始信息与文件层。自动摘要、跨 Workflow 长期记忆、冲突处理和语义检索属于其上层 Project Memory 能力，技术决策见 [`project-memory.md`](./project-memory.md)。
+
 ## 权限原则
 
 - 用户只能访问自己的项目、Agent、团队和运行记录。

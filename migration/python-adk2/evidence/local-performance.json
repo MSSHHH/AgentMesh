@@ -1,0 +1,115 @@
+{
+  "generatedAt": "2026-07-31T14:45:28Z",
+  "environment": {
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "python": "3.12.13",
+    "samples": 300,
+    "warmup": 30,
+    "scope": "local loopback rehearsal; production-shaped gates remain required"
+  },
+  "candidate": {
+    "http": {
+      "health": {
+        "samples": 300,
+        "p50Ms": 1.484,
+        "p95Ms": 1.942,
+        "p99Ms": 4.206,
+        "errorRate": 0.0
+      },
+      "agent-list": {
+        "samples": 300,
+        "p50Ms": 2.608,
+        "p95Ms": 3.288,
+        "p99Ms": 3.699,
+        "errorRate": 0.0
+      }
+    },
+    "websocket": {
+      "samples": 300,
+      "p50Ms": 0.312,
+      "p95Ms": 0.419,
+      "p99Ms": 0.496,
+      "errorRate": 0.0
+    }
+  },
+  "legacy": {
+    "http": {
+      "health": {
+        "samples": 300,
+        "p50Ms": 0.817,
+        "p95Ms": 1.169,
+        "p99Ms": 1.906,
+        "errorRate": 0.0
+      },
+      "agent-list": {
+        "samples": 300,
+        "p50Ms": 1.027,
+        "p95Ms": 1.237,
+        "p99Ms": 1.428,
+        "errorRate": 0.0
+      }
+    },
+    "websocket": {
+      "samples": 300,
+      "p50Ms": 0.078,
+      "p95Ms": 0.109,
+      "p99Ms": 0.148,
+      "errorRate": 0.0
+    }
+  },
+  "gates": [
+    {
+      "metric": "http.health.p95",
+      "actualMs": 1.942,
+      "limitMs": 1.403,
+      "passed": false
+    },
+    {
+      "metric": "http.health.p99",
+      "actualMs": 4.206,
+      "limitMs": 2.478,
+      "passed": false
+    },
+    {
+      "metric": "http.health.error-rate",
+      "actual": 0.0,
+      "limit": 0.005,
+      "passed": true
+    },
+    {
+      "metric": "http.agent-list.p95",
+      "actualMs": 3.288,
+      "limitMs": 1.484,
+      "passed": false
+    },
+    {
+      "metric": "http.agent-list.p99",
+      "actualMs": 3.699,
+      "limitMs": 1.856,
+      "passed": false
+    },
+    {
+      "metric": "http.agent-list.error-rate",
+      "actual": 0.0,
+      "limit": 0.005,
+      "passed": true
+    },
+    {
+      "metric": "websocket.p95",
+      "actualMs": 0.419,
+      "limitMs": 200.0,
+      "passed": true
+    },
+    {
+      "metric": "websocket.p99",
+      "actualMs": 0.496,
+      "limitMs": 1000.0,
+      "passed": true
+    }
+  ],
+  "summary": {
+    "gates": 8,
+    "passed": 4,
+    "failed": 4
+  }
+}

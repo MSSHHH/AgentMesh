@@ -1,0 +1,1381 @@
+{
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Code"
+          },
+          "correlationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Correlationid"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Details"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ApiError",
+        "type": "object"
+      },
+      "AuthResponse": {
+        "$defs": {
+          "UserView": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "format": "email",
+                "title": "Email",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "username": {
+                "title": "Username",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "username"
+            ],
+            "title": "UserView",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "accessToken": {
+            "title": "Accesstoken",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/$defs/UserView"
+          }
+        },
+        "required": [
+          "user",
+          "accessToken"
+        ],
+        "title": "AuthResponse",
+        "type": "object"
+      },
+      "ChatFrame": {
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Payload"
+          },
+          "type": {
+            "enum": [
+              "message",
+              "start",
+              "stop",
+              "ping",
+              "pong"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "ChatFrame",
+        "type": "object"
+      },
+      "DownloadResponse": {
+        "$defs": {
+          "ObjectView": {
+            "additionalProperties": false,
+            "properties": {
+              "contentType": {
+                "title": "Contenttype",
+                "type": "string"
+              },
+              "createdAt": {
+                "format": "date-time",
+                "title": "Createdat",
+                "type": "string"
+              },
+              "objectKey": {
+                "title": "Objectkey",
+                "type": "string"
+              },
+              "sha256": {
+                "pattern": "^[0-9a-f]{64}$",
+                "title": "Sha256",
+                "type": "string"
+              },
+              "size": {
+                "minimum": 0,
+                "title": "Size",
+                "type": "integer"
+              },
+              "version": {
+                "minimum": 1,
+                "title": "Version",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "objectKey",
+              "size",
+              "sha256",
+              "contentType",
+              "createdAt",
+              "version"
+            ],
+            "title": "ObjectView",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filename"
+          },
+          "object": {
+            "$ref": "#/$defs/ObjectView"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "title": "DownloadResponse",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 72,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "Page[UserView]": {
+        "$defs": {
+          "UserView": {
+            "additionalProperties": false,
+            "properties": {
+              "email": {
+                "format": "email",
+                "title": "Email",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "username": {
+                "title": "Username",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "email",
+              "username"
+            ],
+            "title": "UserView",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/$defs/UserView"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Nextcursor"
+          },
+          "page": {
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          },
+          "pageSize": {
+            "maximum": 200,
+            "minimum": 1,
+            "title": "Pagesize",
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "title": "Page[UserView]",
+        "type": "object"
+      },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 72,
+            "minLength": 6,
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "username",
+          "password"
+        ],
+        "title": "RegisterRequest",
+        "type": "object"
+      },
+      "SocketEnvelope": {
+        "$defs": {
+          "ReplayCursor": {
+            "additionalProperties": false,
+            "properties": {
+              "afterSequence": {
+                "minimum": 0,
+                "title": "Aftersequence",
+                "type": "integer"
+              },
+              "executionId": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Executionid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "executionId",
+              "afterSequence"
+            ],
+            "title": "ReplayCursor",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ReplayCursor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "payload": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Payload"
+          },
+          "type": {
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "SocketEnvelope",
+        "type": "object"
+      },
+      "UploadRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "contentType": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Contenttype",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "namespace": {
+            "pattern": "^[a-z][a-z0-9-]{0,63}$",
+            "title": "Namespace",
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "filename",
+          "contentType"
+        ],
+        "title": "UploadRequest",
+        "type": "object"
+      },
+      "UserView": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "username"
+        ],
+        "title": "UserView",
+        "type": "object"
+      },
+      "WorkflowDsl": {
+        "$defs": {
+          "AgentNode": {
+            "additionalProperties": false,
+            "properties": {
+              "agentInstanceId": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agentinstanceid"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "inputTemplate": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Inputtemplate"
+              },
+              "isManager": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ismanager"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "worker",
+                      "router",
+                      "aggregator",
+                      "judge",
+                      "orchestrator",
+                      "evaluator",
+                      "optimizer"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Kind"
+              },
+              "label": {
+                "minLength": 1,
+                "title": "Label",
+                "type": "string"
+              },
+              "outputKey": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outputkey"
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Position"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "role": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Role"
+              },
+              "type": {
+                "const": "agent",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "label"
+            ],
+            "title": "AgentNode",
+            "type": "object"
+          },
+          "ConditionNode": {
+            "additionalProperties": false,
+            "properties": {
+              "expression": {
+                "minLength": 1,
+                "title": "Expression",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "title": "Label",
+                "type": "string"
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Position"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "type": {
+                "const": "condition",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "label",
+              "expression"
+            ],
+            "title": "ConditionNode",
+            "type": "object"
+          },
+          "EndNode": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "title": "Label",
+                "type": "string"
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Position"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "resultKey": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Resultkey"
+              },
+              "type": {
+                "const": "end",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "label"
+            ],
+            "title": "EndNode",
+            "type": "object"
+          },
+          "Position": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "title": "Position",
+            "type": "object"
+          },
+          "StartNode": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "title": "Label",
+                "type": "string"
+              },
+              "outputKey": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Outputkey"
+              },
+              "position": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Position"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "type": {
+                "const": "start",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "label"
+            ],
+            "title": "StartNode",
+            "type": "object"
+          },
+          "WorkflowEdge": {
+            "additionalProperties": false,
+            "properties": {
+              "branch": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Branch"
+              },
+              "from": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "From",
+                "type": "string"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Label"
+              },
+              "to": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "To",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "from",
+              "to"
+            ],
+            "title": "WorkflowEdge",
+            "type": "object"
+          },
+          "WorkflowExecutionConfig": {
+            "additionalProperties": false,
+            "properties": {
+              "maxConcurrency": {
+                "exclusiveMinimum": 0,
+                "title": "Maxconcurrency",
+                "type": "integer"
+              },
+              "maxIterations": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Maxiterations"
+              },
+              "mode": {
+                "enum": [
+                  "dag",
+                  "state-machine"
+                ],
+                "title": "Mode",
+                "type": "string"
+              },
+              "timeoutSec": {
+                "exclusiveMinimum": 0,
+                "title": "Timeoutsec",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "maxConcurrency",
+              "timeoutSec"
+            ],
+            "title": "WorkflowExecutionConfig",
+            "type": "object"
+          },
+          "WorkflowMetadata": {
+            "additionalProperties": false,
+            "properties": {
+              "collaborationPattern": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Collaborationpattern"
+              },
+              "generatedBy": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Generatedby"
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "canvas",
+                      "natural-language",
+                      "template",
+                      "fallback"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Source"
+              },
+              "warnings": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/WorkflowWarning"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Warnings"
+              }
+            },
+            "title": "WorkflowMetadata",
+            "type": "object"
+          },
+          "WorkflowWarning": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "minLength": 1,
+                "title": "Code",
+                "type": "string"
+              },
+              "message": {
+                "minLength": 1,
+                "title": "Message",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "title": "WorkflowWarning",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/$defs/WorkflowEdge"
+            },
+            "minItems": 2,
+            "title": "Edges",
+            "type": "array"
+          },
+          "entryNodeId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Entrynodeid",
+            "type": "string"
+          },
+          "execution": {
+            "$ref": "#/$defs/WorkflowExecutionConfig"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WorkflowMetadata"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "agent": "#/$defs/AgentNode",
+                  "condition": "#/$defs/ConditionNode",
+                  "end": "#/$defs/EndNode",
+                  "start": "#/$defs/StartNode"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/StartNode"
+                },
+                {
+                  "$ref": "#/$defs/AgentNode"
+                },
+                {
+                  "$ref": "#/$defs/ConditionNode"
+                },
+                {
+                  "$ref": "#/$defs/EndNode"
+                }
+              ]
+            },
+            "minItems": 3,
+            "title": "Nodes",
+            "type": "array"
+          },
+          "schemaVersion": {
+            "const": "1.0",
+            "title": "Schemaversion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "name",
+          "description",
+          "entryNodeId",
+          "nodes",
+          "edges",
+          "execution"
+        ],
+        "title": "WorkflowDsl",
+        "type": "object"
+      },
+      "WorkflowEventDelta": {
+        "$defs": {
+          "WorkflowExecutionEvent": {
+            "additionalProperties": false,
+            "properties": {
+              "agentName": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agentname"
+              },
+              "details": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Details"
+              },
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Id",
+                "type": "string"
+              },
+              "message": {
+                "title": "Message",
+                "type": "string"
+              },
+              "nodeId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Nodeid"
+              },
+              "sequence": {
+                "anyOf": [
+                  {
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Sequence"
+              },
+              "timestamp": {
+                "format": "date-time",
+                "title": "Timestamp",
+                "type": "string"
+              },
+              "type": {
+                "minLength": 1,
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "timestamp",
+              "type",
+              "message"
+            ],
+            "title": "WorkflowExecutionEvent",
+            "type": "object"
+          },
+          "WorkflowNodeStateSummary": {
+            "additionalProperties": false,
+            "properties": {
+              "agentInstanceId": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agentinstanceid"
+              },
+              "agentName": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Agentname"
+              },
+              "completedAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Completedat"
+              },
+              "degraded": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Degraded"
+              },
+              "error": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Error"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Kind"
+              },
+              "label": {
+                "title": "Label",
+                "type": "string"
+              },
+              "nodeId": {
+                "maxLength": 128,
+                "minLength": 1,
+                "title": "Nodeid",
+                "type": "string"
+              },
+              "runCount": {
+                "minimum": 0,
+                "title": "Runcount",
+                "type": "integer"
+              },
+              "startedAt": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Startedat"
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "ready",
+                  "running",
+                  "succeeded",
+                  "failed",
+                  "skipped"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "task": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Task"
+              },
+              "type": {
+                "enum": [
+                  "start",
+                  "agent",
+                  "condition",
+                  "end"
+                ],
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "nodeId",
+              "type",
+              "label",
+              "status",
+              "runCount"
+            ],
+            "title": "WorkflowNodeStateSummary",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "architectureId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Architectureid"
+          },
+          "currentNodeIds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Currentnodeids",
+            "type": "array"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Error"
+          },
+          "event": {
+            "$ref": "#/$defs/WorkflowExecutionEvent"
+          },
+          "executionId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Executionid",
+            "type": "string"
+          },
+          "finalOutput": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Finaloutput"
+          },
+          "nodeStates": {
+            "items": {
+              "$ref": "#/$defs/WorkflowNodeStateSummary"
+            },
+            "title": "Nodestates",
+            "type": "array"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Projectid"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "userId": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Userid",
+            "type": "string"
+          },
+          "workflowName": {
+            "title": "Workflowname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "executionId",
+          "userId",
+          "workflowName",
+          "status",
+          "currentNodeIds",
+          "event",
+          "nodeStates"
+        ],
+        "title": "WorkflowEventDelta",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "ShrimpCrab API Contracts",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {}
+}

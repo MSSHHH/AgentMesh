@@ -58,6 +58,12 @@ Market immutable workspace
 - `backend/src/services/agent-runtime-context.service.ts`
 - `backend/src/services/agent-runner.service.ts`
 
+## Project Memory（规划）
+
+Project Workspace 继续作为共享源码、文档、handoff 和 artifacts 的事实载体；在其上规划独立的项目长期记忆层。方案保留 TypeScript 控制面，通过独立 Python Memory Service 接入 LangMem，在 Workflow 完成后异步提取、合并和索引 Semantic、Episodic、Procedural Memory，并在节点执行前按任务检索和控制 token 预算后注入上下文。
+
+详细决策见 `docs/ai-collaboration/specs/project-memory.md`。
+
 ## 桌面端
 
 `openclaw-desktop-client/` 提供 Electron 桌面壳和本地桥接能力，扫描本机 Agent workspace，并把桌面模式接入同一套 Web UI。

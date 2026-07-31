@@ -17,6 +17,7 @@
     "smoke:http": "tsx src/scripts/smoke-http-project-upload.ts",
     "smoke:http:workflow": "tsx src/scripts/smoke-http-workflow-handoff.ts",
     "smoke:runtime": "tsx src/scripts/smoke-runtime-health.ts",
+    "smoke:cli-health": "tsx src/scripts/smoke-cli-health-invocations.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:studio": "drizzle-kit studio"

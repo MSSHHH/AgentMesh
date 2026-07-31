@@ -62,6 +62,10 @@ interface PlatformConfig {
   workspaceEnv?: string;
   checkCommand: string;
   versionFlag: string;
+  /** Optional local-only probe arguments for CLIs whose version command performs network I/O. */
+  checkArgs?: string[];
+  /** Platform-specific startup allowance for heavier CLI runtimes. */
+  checkTimeoutMs?: number;
   useShell?: boolean;
   /** Use --print mode for one-shot queries */
   usePrintMode?: boolean;
@@ -331,6 +335,14 @@ function prepareOpenClawProviderConfig(workspacePath: string, providerConfig?: P
         },
       },
     },
+    secrets: {
+      providers: {
+        [OPENCLAW_PROXY_PROVIDER_ID]: {
+          source: 'env',
+          allowlist: ['OPENAI_API_KEY', 'OPENCLAW_API_KEY'],
+        },
+      },
+    },
     models: {
       mode: 'merge',
       providers: {
@@ -338,6 +350,11 @@ function prepareOpenClawProviderConfig(workspacePath: string, providerConfig?: P
           baseUrl: normalizeBaseUrl(providerConfig.baseUrl),
           api,
           authHeader: true,
+          apiKey: {
+            source: 'env',
+            provider: 'default',
+            id: 'OPENAI_API_KEY',
+          },
           models: [buildOpenClawModelConfig(model, providerConfig)],
         },
       },
@@ -374,8 +391,10 @@ function buildOpenClawShellScript(
   const apiKey = providerConfig?.apiKey || process.env.OPENCLAW_API_KEY || process.env.OPENAI_API_KEY || '';
   const baseUrl = providerConfig?.baseUrl || process.env.OPENCLAW_BASE_URL || process.env.OPENAI_BASE_URL || '';
 
+  const nodeBinDir = path.dirname(process.execPath);
   const lines = [
     'set -e',
+    `export PATH=${shellQuote(nodeBinDir)}:$PATH`,
     `export OPENCLAW_WORKSPACE_DIR=${shellQuote(wslWorkspace)}`,
     `export OPENCLAW_WORKSPACE=${shellQuote(wslWorkspace)}`,
     `export OPENCLAW_STATE_DIR=${shellQuote(wslStateDir)}`,
@@ -441,6 +460,7 @@ function getStringEnv(): Record<string, string> {
   } else {
     const home = os.homedir();
     const pathEntries = [
+      path.dirname(process.execPath),
       path.join(home, '.local', 'bin'),
       path.join(home, '.local', 'node-v24.16.0-linux-x64', 'bin'),
       path.join(home, '.npm-global', 'bin'),
@@ -698,6 +718,14 @@ const PLATFORM_CONFIGS: Record<AgentPlatform, PlatformConfig> = {
     interactive: false,
     checkCommand: isWindows ? 'hermes.cmd' : 'hermes',
     versionFlag: 'version',
+    // `hermes version` performs a synchronous update check that can take up to
+    // 10 seconds. The runner's availability probe must remain local-only so a
+    // slow GitHub connection is not misreported as a missing Hermes CLI.
+    checkArgs: ['version', '--help'],
+    // Hermes is a Python CLI and cold startup can exceed five seconds while
+    // other agents are consuming CPU. This probe does no network I/O, so a
+    // longer startup allowance avoids false negatives without hiding hangs.
+    checkTimeoutMs: 30_000,
     usePrintMode: true,
     apiKeyEnv: 'HERMES_API_KEY',
   },
@@ -713,12 +741,18 @@ const PLATFORM_CONFIGS: Record<AgentPlatform, PlatformConfig> = {
   },
 };
 
-function getCliHealthInvocation(platform: AgentPlatform): { command: string; args: string[]; usesWsl: boolean } {
+export function getCliHealthInvocation(platform: AgentPlatform): {
+  command: string;
+  args: string[];
+  usesWsl: boolean;
+  timeoutMs: number;
+} {
   const config = PLATFORM_CONFIGS[platform];
   return {
     command: config.checkCommand,
-    args: [config.versionFlag],
+    args: config.checkArgs || [config.versionFlag],
     usesWsl: false,
+    timeoutMs: config.checkTimeoutMs || 5_000,
   };
 }
 
@@ -780,7 +814,7 @@ class AgentRunner extends EventEmitter {
     try {
       const output = execFileSync(resolvedInvocation.command, resolvedInvocation.args, {
         encoding: 'utf-8',
-        timeout: 5000,
+        timeout: invocation.timeoutMs,
         stdio: ['pipe', 'pipe', 'pipe'],
         env: getStringEnv(),
         shell: resolvedInvocation.shell,
@@ -967,6 +1001,13 @@ class AgentRunner extends EventEmitter {
       if (config.apiKeyEnv && providerConfig.apiKey) {
         env[config.apiKeyEnv] = providerConfig.apiKey;
       }
+      if (isDeepSeekProvider(providerConfig) && providerConfig.apiKey) {
+        env.DEEPSEEK_API_KEY = providerConfig.apiKey;
+      }
+      if (isDeepSeekProvider(providerConfig) && providerConfig.apiKey && config.apiKeyEnv === 'HERMES_API_KEY') {
+        env.OPENAI_API_KEY = providerConfig.apiKey;
+        env.OPENAI_BASE_URL = normalizeBaseUrl(providerConfig.baseUrl);
+      }
       if (config.baseUrlEnv && providerConfig.baseUrl) {
         env[config.baseUrlEnv] = isKimiCodingProvider(providerConfig)
           ? ensureTrailingSlash(normalizeBaseUrl(providerConfig.baseUrl))
@@ -990,7 +1031,13 @@ class AgentRunner extends EventEmitter {
     const model = getFirstModelId(providerConfig);
 
     if (platform === 'hermes') {
-      return ['-z', message];
+      const args = ['-z', message];
+      if (isDeepSeekProvider(providerConfig)) {
+        args.push('--provider', 'deepseek', '-m', model || 'deepseek-v4-pro');
+      } else if (model) {
+        args.push('-m', model);
+      }
+      return args;
     }
 
     if (platform === 'claude-code') {
@@ -1020,9 +1067,10 @@ class AgentRunner extends EventEmitter {
     }
 
     if (platform === 'opencode') {
-      const args = ['--print', message];
+      const args = ['run', message];
       if (model) {
-        args.push('--model', model);
+        const providerName = isDeepSeekProvider(providerConfig) ? 'deepseek' : 'openai';
+        args.push('-m', `${providerName}/${model}`);
       }
       return args;
     }

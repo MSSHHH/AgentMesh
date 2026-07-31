@@ -42,6 +42,16 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# Python
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
 # Cursor
 .cursor/
 
@@ -56,3 +66,4 @@ openclaw_project_*.tar.gz
 # Codex / Superpowers isolated execution state
 .superpowers/
 .worktrees/
+.gstack/

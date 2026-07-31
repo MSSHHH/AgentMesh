@@ -1,0 +1,4935 @@
+{
+  "generatedAt": "2026-07-30T16:22:35.340Z",
+  "generator": "tools/legacy-contracts/inventory.mjs",
+  "sourceRoot": "backend/src",
+  "summary": {
+    "routeDeclarations": 105,
+    "mountedEndpoints": 110,
+    "authenticatedEndpoints": 94,
+    "publicEndpoints": 16,
+    "sourceGroups": 13
+  },
+  "notes": [
+    "Request and response fields are static source observations and must be augmented by runtime fixtures.",
+    "Architecture routes are mounted at both /api/architectures and /architectures.",
+    "sideEffectHints are conservative call-name hints, not proof that a transaction commits.",
+    "Routes declared before router.use(authMiddleware) remain public; later routes are marked required."
+  ],
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/agents",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "caveId"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agents",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "Promise.all",
+        "agents.map",
+        "getAgentsByCave",
+        "getOwnerUsername",
+        "getUnassignedAgents",
+        "getUserAgents",
+        "router.get",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1341,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "avatar",
+          "description",
+          "manifest",
+          "name",
+          "sourceMarketAgentId",
+          "sourceVersion",
+          "tags"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createAgent"
+      ],
+      "calledFunctions": [
+        "createAgent",
+        "name.trim",
+        "router.post",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1368,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/:agentId/avatar/:filename",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "agentId",
+          "filename"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404
+        ],
+        "responseMethods": [
+          "json",
+          "sendFile"
+        ],
+        "contentTypes": [
+          "application/json",
+          "file"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "app.get",
+        "candidates.find",
+        "candidates.push",
+        "fs.existsSync",
+        "fs.readdirSync",
+        "path.join",
+        "process.cwd",
+        "resolveStoredPath"
+      ],
+      "source": {
+        "file": "backend/src/index.ts",
+        "line": 96,
+        "mount": "/"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "agentRunner.stopSessionsByAgentId",
+        "deleteAgent",
+        "router.delete",
+        "unpublishAgentFromMarket"
+      ],
+      "calledFunctions": [
+        "String",
+        "agentRunner.stopSessionsByAgentId",
+        "deleteAgent",
+        "router.delete",
+        "unpublishAgentFromMarket"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1549,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getAgentByIdAndUser",
+        "router.get",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1426,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/agents/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "avatar",
+          "caveId",
+          "description",
+          "name",
+          "status",
+          "tags"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          403,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateAgent"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateAgent",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1445,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/avatar",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": [
+          "avatar"
+        ]
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "avatarUrl",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "upload.single",
+        "uploadAgentAvatar"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.post",
+        "upload.single",
+        "uploadAgentAvatar"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1602,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/avatar/generate",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          404,
+          500,
+          501
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "reserved"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getAgentByIdAndUser",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1628,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/chat-assets",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": [
+          "image"
+        ]
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "asset",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "chatImageUpload.single",
+        "file.mimetype.startsWith",
+        "fs.writeFileSync"
+      ],
+      "calledFunctions": [
+        "Date.now",
+        "String",
+        "`.chat-assets/${finalFilename}`.replace",
+        "chatImageUpload.single",
+        "encodeURIComponent",
+        "file.mimetype.startsWith",
+        "fs.mkdirSync",
+        "fs.writeFileSync",
+        "getAgentByIdAndUser",
+        "getPublicBackendUrl",
+        "path.join",
+        "resolveStoredPath",
+        "router.post",
+        "sanitizeChatAssetName"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1650,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/:id/chat-assets/:filename",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "filename",
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json",
+          "sendFile"
+        ],
+        "contentTypes": [
+          "application/json",
+          "file"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "fs.existsSync",
+        "fs.statSync",
+        "fs.statSync(assetPath).isFile",
+        "getAgentChatAssetPath",
+        "getRawDb",
+        "getRawDb()\n      .prepare('SELECT workspace_path AS workspacePath FROM user_agent_instances WHERE id = ?').get",
+        "getRawDb().prepare",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1117,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/agents/:id/config",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          403,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "agentRunner.stopSessionsByAgentId",
+        "router.patch",
+        "updateAgentConfig"
+      ],
+      "calledFunctions": [
+        "String",
+        "agentRunner.stopSessionsByAgentId",
+        "router.patch",
+        "updateAgentConfig",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1574,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/:id/market",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "router.delete",
+        "unpublishAgentFromMarket"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.delete",
+        "unpublishAgentFromMarket"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1530,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/market",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "marketAgentId",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "publishAgentToMarket"
+      ],
+      "calledFunctions": [
+        "String",
+        "getAgentByIdAndUser",
+        "parseAgentTags",
+        "publishAgentToMarket",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1497,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/move",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "caveId"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "moveAgentToCave"
+      ],
+      "calledFunctions": [
+        "String",
+        "moveAgentToCave",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1477,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/:id/skills",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "skills"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "listAgentSkills",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1699,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/skills",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "name"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": [
+          "skill"
+        ]
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "*spread*",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "skillUpload.single",
+        "uploadAgentSkill"
+      ],
+      "calledFunctions": [
+        "String",
+        "['md', 'zip'].includes",
+        "file.originalname.split",
+        "file.originalname.split('.').pop",
+        "file.originalname.split('.').pop().toLowerCase",
+        "router.post",
+        "skillUpload.single",
+        "uploadAgentSkill"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1718,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/:id/test",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "cli",
+          "message",
+          "provider"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "JSON.parse",
+        "String",
+        "agentRunner.checkCliAvailable",
+        "getAgentByIdAndUser",
+        "getCozeRuntimeInfo",
+        "getProviderById",
+        "parseProviderModels",
+        "preferSelectedModel",
+        "providerConfig.apiKey.substring",
+        "readAgentUserConfig",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1818,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/caves",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "caves",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getUserCaves",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1329,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/caves",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "color",
+          "name"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "cave",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createCave"
+      ],
+      "calledFunctions": [
+        "createCave",
+        "name.trim",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1760,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/agents/caves/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteCave",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteCave",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1799,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/agents/caves/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "color",
+          "name"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "cave",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateCave"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateCave"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1779,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/official-lobster/adopt",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "name",
+          "platform"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "adoptOfficialAgentToUser",
+        "isAdoptPlatform"
+      ],
+      "calledFunctions": [
+        "adoptOfficialAgentToUser",
+        "getAgentByIdAndUser",
+        "isAdoptPlatform",
+        "req.body.name.trim",
+        "req.body.platform.trim",
+        "router.post",
+        "withAgentCardMeta"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1396,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/agents/tea-party/sessions/:sessionId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "sessionId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "String(req.params.sessionId || '').trim",
+        "emptyTeaPartyTaskState",
+        "getTeaPartyTaskKey",
+        "router.get",
+        "serializeTeaPartyTask",
+        "teaPartyTasks.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1283,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/tea-party/sessions/:sessionId/messages",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "members",
+          "messages",
+          "sessionName",
+          "userMessage",
+          "whiteboardNotes"
+        ],
+        "params": [
+          "sessionId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "TEA_PARTY_STOP_PATTERN.test",
+        "getOrCreateTeaPartyTask"
+      ],
+      "calledFunctions": [
+        "Object.fromEntries",
+        "String",
+        "String(req.params.sessionId || '').trim",
+        "TEA_PARTY_STOP_PATTERN.test",
+        "getOrCreateTeaPartyTask",
+        "getTeaPartyMentions",
+        "getTeaPartyMentions(normalizedUserMessage.content, task.members).map",
+        "mergeTeaPartyMessages",
+        "mergeTeaPartyWhiteboardNotes",
+        "mergeUniqueIds",
+        "new Date().toISOString",
+        "normalizeTeaPartyMembers",
+        "normalizeTeaPartyMessage",
+        "normalizeTeaPartyMessages",
+        "normalizeTeaPartyWhiteboardNotes",
+        "pushTeaPartyRunLog",
+        "router.post",
+        "runTeaPartySessionLoop",
+        "runTeaPartySessionLoop(task).catch",
+        "serializeTeaPartyTask",
+        "task.members.map"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1194,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/tea-party/sessions/:sessionId/stop",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "sessionId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "String(req.params.sessionId || '').trim",
+        "emptyTeaPartyTaskState",
+        "getTeaPartyTaskKey",
+        "pushTeaPartyRunLog",
+        "router.post",
+        "serializeTeaPartyTask",
+        "teaPartyTasks.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1301,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/agents/tea-party/turn",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "agentId",
+          "members",
+          "messages",
+          "prompt",
+          "sessionName",
+          "topic",
+          "whiteboardNotes"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "executeTeaPartyAgentTurn"
+      ],
+      "calledFunctions": [
+        "Number",
+        "agentId.trim",
+        "executeTeaPartyAgentTurn",
+        "normalizeTeaPartyMembers",
+        "prompt.trim",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/agents.routes.ts",
+        "line": 1149,
+        "mount": "/api/agents"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/architectures",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architectures",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "listArchitectures",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 15,
+        "mount": "/api/architectures"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/architectures",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createArchitecture"
+      ],
+      "calledFunctions": [
+        "createArchitecture",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 25,
+        "mount": "/api/architectures"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteArchitecture",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteArchitecture",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 67,
+        "mount": "/api/architectures"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getArchitecture",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 37,
+        "mount": "/api/architectures"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateArchitecture"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateArchitecture"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 51,
+        "mount": "/api/architectures"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "conversations",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getAllUserConversations",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 23,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/conversations",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "agentInstanceId",
+          "title"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "conversation",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createConversation"
+      ],
+      "calledFunctions": [
+        "createConversation",
+        "getAgentByIdAndUser",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 56,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/:agentId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "agentId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "conversations",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getAgentByIdAndUser",
+        "getAgentConversations",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 35,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/conversations/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteConversation",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteConversation",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 82,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/conversations/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "title"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "conversation",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateConversationTitle"
+      ],
+      "calledFunctions": [
+        "String",
+        "req.body.title.trim",
+        "router.patch",
+        "updateConversationTitle"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 101,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/:id/export",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "conversation",
+          "exportedAt",
+          "message",
+          "messages",
+          "sessionId"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getConversationById",
+        "getConversationMessages",
+        "new Date().toISOString",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 131,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/conversations/:id/messages",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "messages"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getConversationMessages",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 158,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/conversations/:id/messages",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "content",
+          "metadata",
+          "role"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "['user', 'assistant', 'system'].includes",
+        "addMessage",
+        "getConversationById",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/conversations.routes.ts",
+        "line": 172,
+        "mount": "/api/conversations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/integrations/feishu/:scope/:subjectId/:token",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "scope",
+          "subjectId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "ok",
+          "scope",
+          "subjectId"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "normalizeScope",
+        "paramToString",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 155,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/integrations/feishu/:scope/:subjectId/:token",
+      "authentication": "public",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "scope",
+          "subjectId",
+          "token"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "*spread*",
+          "challenge",
+          "message",
+          "ok"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "acceptFeishuWebhook",
+        "normalizeScope",
+        "paramToString",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 170,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/integrations/feishu/config/:scope/:subjectId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "scope",
+          "subjectId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "ok"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteFeishuConfig",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "deleteFeishuConfig",
+        "normalizeScope",
+        "paramToString",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 132,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/integrations/feishu/config/:scope/:subjectId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "scope",
+          "subjectId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "config",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "config.appSecret.slice",
+        "getFeishuConfig",
+        "normalizeScope",
+        "paramToString",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 47,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/integrations/feishu/config/:scope/:subjectId",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "scope",
+          "subjectId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "id",
+          "message",
+          "ok"
+        ]
+      },
+      "sideEffectHints": [
+        "saveFeishuConfig"
+      ],
+      "calledFunctions": [
+        "body.appId.trim",
+        "body.appSecret.trim",
+        "body.chatId.trim",
+        "body.verificationToken.trim",
+        "body.webhookSecret.trim",
+        "normalizeScope",
+        "paramToString",
+        "router.post",
+        "saveFeishuConfig"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 92,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/integrations/feishu/webhook/:scope/:subjectId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "scope",
+          "subjectId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "integration",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getFeishuWebhookInfo",
+        "normalizeScope",
+        "paramToString",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/integrations.routes.ts",
+        "line": 16,
+        "mount": "/api/integrations"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "limit",
+          "offset",
+          "search",
+          "status",
+          "tags",
+          "visibility"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agents",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "Math.min",
+        "firstParam",
+        "getMarketAgents",
+        "parseInt",
+        "router.get",
+        "tags.split"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 35,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/:id",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agent",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "firstParam",
+        "getMarketAgentById",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 111,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/:id/download",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agentId",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "downloadMarketAgentToUser"
+      ],
+      "calledFunctions": [
+        "downloadMarketAgentToUser",
+        "firstParam",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 210,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/:id/versions",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "versions"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "firstParam",
+        "getMarketAgentVersions",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 129,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/market/cache",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "clearAvatarCache",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "clearAvatarCache",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 307,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/cache-icons",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "cached",
+          "errors",
+          "failed",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "cacheAllMarketAgentIcons"
+      ],
+      "calledFunctions": [
+        "cacheAllMarketAgentIcons",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 279,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/market/cache/:agentId",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "agentId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "clearAvatarCache",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "clearAvatarCache",
+        "firstParam",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 295,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/clean",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "deleted",
+          "errors",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "cleanInvalidMarketAgents"
+      ],
+      "calledFunctions": [
+        "cleanInvalidMarketAgents",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 263,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/coze",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "category",
+          "limit",
+          "search"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agents",
+          "message",
+          "runtime"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "Math.min",
+        "firstParam",
+        "getCozeRuntimeInfo",
+        "listCozeMarketAgents",
+        "parseInt",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 61,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/coze/:botId/deploy",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "botId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agentId",
+          "message",
+          "runtime",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deployCozeAgentToUser"
+      ],
+      "calledFunctions": [
+        "deployCozeAgentToUser",
+        "firstParam",
+        "getCozeRuntimeInfo",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 145,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/publish",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "agentInstanceId",
+          "description",
+          "name",
+          "tags",
+          "visibility"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "marketAgentId",
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "publishAgentToMarket"
+      ],
+      "calledFunctions": [
+        "publishAgentToMarket",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 229,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/team-templates",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "templates"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "listTeamTemplates",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 84,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/team-templates/:id",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "template"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "firstParam",
+        "getTeamTemplateById",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 95,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/market/team-templates/:id/adopt",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "duplicateChoices",
+          "teamName"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agentIds",
+          "caveId",
+          "caveName",
+          "message",
+          "success",
+          "teamId"
+        ]
+      },
+      "sideEffectHints": [
+        "adoptTeamTemplate"
+      ],
+      "calledFunctions": [
+        "adoptTeamTemplate",
+        "firstParam",
+        "req.body.teamName.trim",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 182,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/market/team-templates/:id/duplicates",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "duplicates",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "findDuplicateTeamAgents",
+        "firstParam",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/market.routes.ts",
+        "line": 169,
+        "mount": "/api/market"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/profile",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "files",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "buildProfileUrl",
+        "files.map",
+        "listProfileFiles",
+        "path.parse",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/profile.routes.ts",
+        "line": 67,
+        "mount": "/api/profile"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/profile/:filename",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "filename"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "ensureProfileCache",
+        "fs.createReadStream",
+        "fs.createReadStream(filePath).pipe"
+      ],
+      "calledFunctions": [
+        "ensureProfileCache",
+        "firstParam",
+        "fs.createReadStream",
+        "fs.createReadStream(filePath).pipe",
+        "fs.existsSync",
+        "isProfileImage",
+        "path.extname",
+        "path.extname(filename).toLowerCase",
+        "path.join",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/profile.routes.ts",
+        "line": 84,
+        "mount": "/api/profile"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/profile/default/:type",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [
+          "type"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json",
+          "send"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "Math.abs",
+        "b.charCodeAt",
+        "firstParam",
+        "router.get",
+        "type.slice",
+        "type.slice(0, 2).toUpperCase",
+        "type.split",
+        "type.split('').reduce"
+      ],
+      "source": {
+        "file": "backend/src/routes/profile.routes.ts",
+        "line": 113,
+        "mount": "/api/profile"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "projects"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "listProjects",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 57,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "project"
+        ]
+      },
+      "sideEffectHints": [
+        "createProject"
+      ],
+      "calledFunctions": [
+        "createProject",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 67,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteProject",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteProject",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 235,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "project"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getProject",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 191,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "project"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateProject"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateProject"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 205,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id/deliverables",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "deliverables",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "listProjectDeliverables",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 28,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:id/deliverables/:deliverableId",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "deliverableId"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "deliverable",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch"
+      ],
+      "calledFunctions": [
+        "String",
+        "reviewDeliverable",
+        "router.patch"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 38,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/projects/:id/files",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [
+          "path"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteProjectFile",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteProjectFile",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 175,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id/files",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [
+          "path"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "tree"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "listProjectFiles",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 79,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/projects/:id/files",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "file",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch"
+      ],
+      "calledFunctions": [
+        "String",
+        "renameProjectFile",
+        "router.patch"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 159,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id/files/archive",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json",
+          "send"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "buildProjectWorkspaceArchive",
+        "encodeURIComponent",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 140,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id/files/content",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [
+          "path"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "file",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "readProjectFileContent",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 95,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/projects/:id/files/download",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [
+          "path"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "fs.createReadStream",
+        "fs.createReadStream(absolutePath).pipe"
+      ],
+      "calledFunctions": [
+        "String",
+        "encodeURIComponent",
+        "fs.createReadStream",
+        "fs.createReadStream(absolutePath).pipe",
+        "fs.existsSync",
+        "getProject",
+        "path.basename",
+        "path.join",
+        "relativePath.includes",
+        "resolveStoredPath",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 111,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/projects/:id/open",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "project"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "router.post",
+        "touchProject"
+      ],
+      "source": {
+        "file": "backend/src/routes/projects.routes.ts",
+        "line": 221,
+        "mount": "/api/projects"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "type"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "providers"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getUserProviders",
+        "getUserProvidersByType",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 17,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "apiKey",
+          "baseUrl",
+          "models",
+          "name",
+          "type"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "provider"
+        ]
+      },
+      "sideEffectHints": [
+        "createProvider"
+      ],
+      "calledFunctions": [
+        "createProvider",
+        "router.post",
+        "validTypes.includes"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 59,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteProvider",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteProvider",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 106,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "provider"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getUserProviders",
+        "prov.find",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 41,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/providers/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "provider"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateProvider"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateProvider",
+        "validTypes.includes"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 81,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/runtime-health",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "health",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getRuntimeHealth",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/providers.routes.ts",
+        "line": 30,
+        "mount": "/api/providers"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/social/comments/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteComment",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteComment",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 187,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/feed",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "agentId",
+          "authorId",
+          "limit",
+          "offset",
+          "tags",
+          "type"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "posts"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "(tags as string).split",
+        "Math.min",
+        "getFeed",
+        "parseInt",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 27,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/follow",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "followerType",
+          "followingId",
+          "followingType"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "toggleFollow"
+      ],
+      "calledFunctions": [
+        "router.post",
+        "toggleFollow"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 240,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/followers/:type/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id",
+          "type"
+        ],
+        "query": [
+          "limit",
+          "offset"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "followers",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "getFollowers"
+      ],
+      "calledFunctions": [
+        "String",
+        "getFollowers",
+        "parseInt",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 265,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/following/:type/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id",
+          "type"
+        ],
+        "query": [
+          "limit",
+          "offset"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "following",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "getFollowing"
+      ],
+      "calledFunctions": [
+        "String",
+        "getFollowing",
+        "parseInt",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 286,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/like",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "targetId",
+          "targetType",
+          "userType"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "toggleLike"
+      ],
+      "calledFunctions": [
+        "['post', 'comment'].includes",
+        "router.post",
+        "toggleLike"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 208,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/posts",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "authorAvatar",
+          "authorId",
+          "authorName",
+          "authorType",
+          "content",
+          "mediaUrls",
+          "parentPostId",
+          "postType",
+          "tags",
+          "visibility"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "post"
+        ]
+      },
+      "sideEffectHints": [
+        "createPost"
+      ],
+      "calledFunctions": [
+        "authorId.slice",
+        "content.trim",
+        "createPost",
+        "getMarketAgentById",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 79,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/social/posts/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deletePost",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deletePost",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 124,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/posts/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "post"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getPostById",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 60,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/social/posts/:id/comments",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "comments",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getComments",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 145,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/social/posts/:id/comments",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "authorAvatar",
+          "authorId",
+          "authorName",
+          "authorType",
+          "content",
+          "parentCommentId"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "comment",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createComment"
+      ],
+      "calledFunctions": [
+        "String",
+        "content.trim",
+        "createComment",
+        "router.post",
+        "userId.slice"
+      ],
+      "source": {
+        "file": "backend/src/routes/social.routes.ts",
+        "line": 159,
+        "mount": "/api/social"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/upload",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "agentId",
+          "agentKey",
+          "agentType",
+          "fileCount",
+          "marketAgentId",
+          "message",
+          "publishDeferred",
+          "publishedToMarket",
+          "success",
+          "uploadType",
+          "workspacePath"
+        ]
+      },
+      "sideEffectHints": [
+        "processFolderUpload",
+        "processZipUpload",
+        "publishToMarket"
+      ],
+      "calledFunctions": [
+        "Boolean",
+        "Buffer.from",
+        "name.trim",
+        "processFolderUpload",
+        "processZipUpload",
+        "publishToMarket",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/upload.routes.ts",
+        "line": 28,
+        "mount": "/api/upload"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/upload/template",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "note",
+          "template"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/upload.routes.ts",
+        "line": 153,
+        "mount": "/api/upload"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/workflows/execute",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "architectureId",
+          "dryRun",
+          "projectId",
+          "task",
+          "workflowDsl"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          202,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "execution",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "workflowExecutor.start"
+      ],
+      "calledFunctions": [
+        "isWorkflowDsl",
+        "router.post",
+        "task.trim",
+        "workflowExecutor.start"
+      ],
+      "source": {
+        "file": "backend/src/routes/workflows.routes.ts",
+        "line": 39,
+        "mount": "/api/workflows"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/workflows/executions",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [
+          "projectId"
+        ],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "executions"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "router.get",
+        "workflowExecutor.list",
+        "workflowExecutor.loadProjectExecutions"
+      ],
+      "source": {
+        "file": "backend/src/routes/workflows.routes.ts",
+        "line": 76,
+        "mount": "/api/workflows"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/workflows/executions/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "execution",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "router.get",
+        "workflowExecutor.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/workflows.routes.ts",
+        "line": 86,
+        "mount": "/api/workflows"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/workflows/executions/:id/cancel",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "execution",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "workflowExecutor.cancel"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.post",
+        "workflowExecutor.cancel"
+      ],
+      "source": {
+        "file": "backend/src/routes/workflows.routes.ts",
+        "line": 95,
+        "mount": "/api/workflows"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/workflows/generate-dsl",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "availableAgents",
+          "prompt"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "generateWorkflowDslFromPrompt",
+        "normalizeAvailableAgents",
+        "prompt.trim",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/workflows.routes.ts",
+        "line": 16,
+        "mount": "/api/workflows"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/architectures",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architectures",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "listArchitectures",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 15,
+        "mount": "/architectures"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/architectures",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "createArchitecture"
+      ],
+      "calledFunctions": [
+        "createArchitecture",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 25,
+        "mount": "/architectures"
+      }
+    },
+    {
+      "method": "DELETE",
+      "path": "/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "message",
+          "success"
+        ]
+      },
+      "sideEffectHints": [
+        "deleteArchitecture",
+        "router.delete"
+      ],
+      "calledFunctions": [
+        "String",
+        "deleteArchitecture",
+        "router.delete"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 67,
+        "mount": "/architectures"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "String",
+        "getArchitecture",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 37,
+        "mount": "/architectures"
+      }
+    },
+    {
+      "method": "PATCH",
+      "path": "/architectures/:id",
+      "authentication": "required",
+      "request": {
+        "body": [
+          "*"
+        ],
+        "params": [
+          "id"
+        ],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          404
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "architecture",
+          "message"
+        ]
+      },
+      "sideEffectHints": [
+        "router.patch",
+        "updateArchitecture"
+      ],
+      "calledFunctions": [
+        "String",
+        "router.patch",
+        "updateArchitecture"
+      ],
+      "source": {
+        "file": "backend/src/routes/architectures.routes.ts",
+        "line": 51,
+        "mount": "/architectures"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "authentication": "public",
+      "request": {
+        "body": [
+          "email",
+          "password"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          400,
+          401,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "accessToken",
+          "message",
+          "user"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "generateToken",
+        "router.post",
+        "validateUser"
+      ],
+      "source": {
+        "file": "backend/src/routes/auth.routes.ts",
+        "line": 56,
+        "mount": "/auth"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/auth/me",
+      "authentication": "required",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200,
+          401,
+          404,
+          500
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "email",
+          "id",
+          "message",
+          "username"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "getUserById",
+        "router.get"
+      ],
+      "source": {
+        "file": "backend/src/routes/auth.routes.ts",
+        "line": 90,
+        "mount": "/auth"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "authentication": "public",
+      "request": {
+        "body": [
+          "email",
+          "password",
+          "username"
+        ],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          201,
+          400
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "accessToken",
+          "message",
+          "user"
+        ]
+      },
+      "sideEffectHints": [
+        "createUser"
+      ],
+      "calledFunctions": [
+        "createUser",
+        "emailRegex.test",
+        "generateToken",
+        "router.post"
+      ],
+      "source": {
+        "file": "backend/src/routes/auth.routes.ts",
+        "line": 9,
+        "mount": "/auth"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "authentication": "public",
+      "request": {
+        "body": [],
+        "params": [],
+        "query": [],
+        "multipart": []
+      },
+      "response": {
+        "statuses": [
+          200
+        ],
+        "responseMethods": [
+          "json"
+        ],
+        "contentTypes": [
+          "application/json"
+        ],
+        "jsonKeys": [
+          "status",
+          "timestamp",
+          "wsPort"
+        ]
+      },
+      "sideEffectHints": [],
+      "calledFunctions": [
+        "app.get",
+        "new Date().toISOString"
+      ],
+      "source": {
+        "file": "backend/src/index.ts",
+        "line": 72,
+        "mount": "/"
+      }
+    }
+  ]
+}

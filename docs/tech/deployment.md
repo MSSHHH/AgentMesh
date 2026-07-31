@@ -1,5 +1,32 @@
 # Deployment Notes
 
+> Python ADK 2.0 migration: use `docker-compose.python.yml` and the reversible
+> cutover procedure in
+> `docs/operations/python-adk2-cutover.md`. The legacy instructions below remain
+> available for rollback until stabilization is accepted.
+
+## Python roles
+
+- `gateway`: legacy-compatible ports `3002` and `3003`
+- `web`: stateless FastAPI HTTP/WebSocket service
+- `workflow-worker`: leased Workflow, Chat, and Agent process execution
+- `memory-worker`: shared-queue bridge and Project Memory curation
+- `migrate`: one-shot Alembic plus Project Memory migrations
+- PostgreSQL/pgvector and MinIO: authoritative durable stores
+
+Copy `.env.python.example`, replace every development secret, configure
+Project Memory curator/embedding credentials, then run:
+
+```bash
+docker compose -f docker-compose.python.yml up --build
+```
+
+For Prometheus and Grafana:
+
+```bash
+docker compose -f docker-compose.python.yml --profile observability up
+```
+
 ## 部署形态
 
 项目采用前后端分离部署：

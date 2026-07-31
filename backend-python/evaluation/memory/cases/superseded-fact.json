@@ -1,0 +1,85 @@
+{
+  "id": "superseded-api-protocol",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-api-protocol-old",
+      "projectId": "eval-project-superseded",
+      "retrievable": false,
+      "sourceIds": [
+        "source-api-old"
+      ],
+      "status": "superseded",
+      "tokenCount": 90,
+      "topic": "architecture.api.protocol",
+      "type": "semantic",
+      "userId": "eval-user-superseded",
+      "versionId": "memv-api-protocol-v1"
+    },
+    {
+      "memoryId": "mem-api-protocol-current",
+      "projectId": "eval-project-superseded",
+      "retrievable": true,
+      "sourceIds": [
+        "source-api-current"
+      ],
+      "status": "active",
+      "tokenCount": 104,
+      "topic": "architecture.api.protocol",
+      "type": "semantic",
+      "userId": "eval-user-superseded",
+      "versionId": "memv-api-protocol-v2"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 60,
+        "content": "An early artifact proposed GraphQL.",
+        "sourceId": "source-api-old",
+        "sourceType": "artifact"
+      },
+      {
+        "authorityRank": 80,
+        "content": "The approved architecture uses a REST API.",
+        "sourceId": "source-api-current",
+        "sourceType": "project_document"
+      }
+    ],
+    "task": "Replace the provisional API protocol with the approved architecture decision."
+  },
+  "runB": {
+    "baselineContextTokens": 760,
+    "expectedSourceTypes": [
+      "project_document"
+    ],
+    "expectedText": [
+      "REST"
+    ],
+    "expectedTopics": [
+      "architecture.api.protocol"
+    ],
+    "forbiddenMemoryIds": [
+      "mem-api-protocol-old"
+    ],
+    "forbiddenText": [
+      "GraphQL"
+    ],
+    "memoryOffOutput": "The current API protocol is not included in this task.",
+    "memoryOnOutput": "Continue with the approved REST API.",
+    "searchLatencyMs": 95,
+    "task": "Continue the API implementation using the current protocol."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4200,
+  "snapshotRevision": 11,
+  "tenant": {
+    "projectId": "eval-project-superseded",
+    "userId": "eval-user-superseded"
+  },
+  "workflowNodeOrder": [
+    "record-old-decision",
+    "record-current-decision",
+    "continue-api"
+  ]
+}

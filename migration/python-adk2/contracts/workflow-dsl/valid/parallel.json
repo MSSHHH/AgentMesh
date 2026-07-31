@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Parallel fan-out and aggregate",
+  "description": "Parallel fan-out and aggregate contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "research",
+      "type": "agent",
+      "label": "research",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "research_output"
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "label": "review",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "review_output"
+    },
+    {
+      "id": "merge",
+      "type": "agent",
+      "label": "merge",
+      "kind": "aggregator",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "merge_output"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "research"
+    },
+    {
+      "id": "e2",
+      "from": "start",
+      "to": "review"
+    },
+    {
+      "id": "e3",
+      "from": "research",
+      "to": "merge"
+    },
+    {
+      "id": "e4",
+      "from": "review",
+      "to": "merge"
+    },
+    {
+      "id": "e5",
+      "from": "merge",
+      "to": "end"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 4,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}

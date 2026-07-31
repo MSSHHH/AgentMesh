@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Linear",
+  "description": "Linear contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "worker",
+      "type": "agent",
+      "label": "worker",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "worker_output"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "worker"
+    },
+    {
+      "id": "e2",
+      "from": "worker",
+      "to": "end"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}

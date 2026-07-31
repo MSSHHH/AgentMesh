@@ -52,8 +52,8 @@ matchesAll(uploadPage, [
   /bridge\.importLocalAgent\(\{/,
   /rootPath:\s*selectedFolder\.rootPath/,
   /agentType:\s*effectiveAgentType/,
-  /marketPublishEnabled=\{false\}/,
-  /router\.push\('\/my-den'\)/,
+  /marketPublishEnabled/,
+  /router\.push\(nextPath\)/,
 ], 'desktop upload flow');
 
 console.log(JSON.stringify({

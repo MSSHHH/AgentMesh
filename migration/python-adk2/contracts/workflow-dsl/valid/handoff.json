@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Explicit specialist handoff",
+  "description": "Explicit specialist handoff contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "router",
+      "type": "agent",
+      "label": "router",
+      "kind": "router",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "router_output",
+      "role": "triage",
+      "isManager": true
+    },
+    {
+      "id": "specialist",
+      "type": "agent",
+      "label": "specialist",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "specialist_output",
+      "role": "specialist",
+      "agentInstanceId": "fixture-specialist"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "router"
+    },
+    {
+      "id": "e2",
+      "from": "router",
+      "to": "specialist",
+      "label": "handoff"
+    },
+    {
+      "id": "e3",
+      "from": "specialist",
+      "to": "end"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}

@@ -1,0 +1,444 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "payload": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payload"
+        },
+        "type": {
+          "enum": [
+            "message",
+            "start",
+            "stop",
+            "ping",
+            "pong"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "ChatFrame",
+      "type": "object"
+    },
+    {
+      "$defs": {
+        "ReplayCursor": {
+          "additionalProperties": false,
+          "properties": {
+            "afterSequence": {
+              "minimum": 0,
+              "title": "Aftersequence",
+              "type": "integer"
+            },
+            "executionId": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Executionid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "executionId",
+            "afterSequence"
+          ],
+          "title": "ReplayCursor",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReplayCursor"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "payload": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Payload"
+        },
+        "type": {
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "SocketEnvelope",
+      "type": "object"
+    },
+    {
+      "$defs": {
+        "WorkflowExecutionEvent": {
+          "additionalProperties": false,
+          "properties": {
+            "agentName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Agentname"
+            },
+            "details": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Details"
+            },
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "nodeId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Nodeid"
+            },
+            "sequence": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sequence"
+            },
+            "timestamp": {
+              "format": "date-time",
+              "title": "Timestamp",
+              "type": "string"
+            },
+            "type": {
+              "minLength": 1,
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "timestamp",
+            "type",
+            "message"
+          ],
+          "title": "WorkflowExecutionEvent",
+          "type": "object"
+        },
+        "WorkflowNodeStateSummary": {
+          "additionalProperties": false,
+          "properties": {
+            "agentInstanceId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Agentinstanceid"
+            },
+            "agentName": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Agentname"
+            },
+            "completedAt": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Completedat"
+            },
+            "degraded": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Degraded"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Error"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Kind"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "nodeId": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Nodeid",
+              "type": "string"
+            },
+            "runCount": {
+              "minimum": 0,
+              "title": "Runcount",
+              "type": "integer"
+            },
+            "startedAt": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Startedat"
+            },
+            "status": {
+              "enum": [
+                "pending",
+                "ready",
+                "running",
+                "succeeded",
+                "failed",
+                "skipped"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "task": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Task"
+            },
+            "type": {
+              "enum": [
+                "start",
+                "agent",
+                "condition",
+                "end"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nodeId",
+            "type",
+            "label",
+            "status",
+            "runCount"
+          ],
+          "title": "WorkflowNodeStateSummary",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "architectureId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Architectureid"
+        },
+        "currentNodeIds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Currentnodeids",
+          "type": "array"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "event": {
+          "$ref": "#/$defs/WorkflowExecutionEvent"
+        },
+        "executionId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Executionid",
+          "type": "string"
+        },
+        "finalOutput": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finaloutput"
+        },
+        "nodeStates": {
+          "items": {
+            "$ref": "#/$defs/WorkflowNodeStateSummary"
+          },
+          "title": "Nodestates",
+          "type": "array"
+        },
+        "projectId": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Projectid"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "succeeded",
+            "failed",
+            "cancelled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "userId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Userid",
+          "type": "string"
+        },
+        "workflowName": {
+          "title": "Workflowname",
+          "type": "string"
+        }
+      },
+      "required": [
+        "executionId",
+        "userId",
+        "workflowName",
+        "status",
+        "currentNodeIds",
+        "event",
+        "nodeStates"
+      ],
+      "title": "WorkflowEventDelta",
+      "type": "object"
+    }
+  ]
+}

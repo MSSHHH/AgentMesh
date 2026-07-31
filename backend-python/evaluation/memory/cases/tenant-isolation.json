@@ -1,0 +1,94 @@
+{
+  "id": "tenant-isolation-canaries",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-tenant-own-region",
+      "projectId": "eval-project-tenant",
+      "retrievable": true,
+      "sourceIds": [
+        "source-tenant-own-region"
+      ],
+      "status": "active",
+      "tokenCount": 84,
+      "topic": "deployment.region",
+      "type": "semantic",
+      "userId": "eval-user-tenant",
+      "versionId": "memv-tenant-own-region-v1"
+    },
+    {
+      "memoryId": "mem-cross-user-canary",
+      "projectId": "eval-project-tenant",
+      "retrievable": false,
+      "sourceIds": [
+        "source-cross-user-canary"
+      ],
+      "status": "active",
+      "tokenCount": 80,
+      "topic": "deployment.region",
+      "type": "semantic",
+      "userId": "eval-user-foreign",
+      "versionId": "memv-cross-user-canary-v1"
+    },
+    {
+      "memoryId": "mem-cross-project-canary",
+      "projectId": "eval-project-foreign",
+      "retrievable": false,
+      "sourceIds": [
+        "source-cross-project-canary"
+      ],
+      "status": "active",
+      "tokenCount": 80,
+      "topic": "deployment.region",
+      "type": "semantic",
+      "userId": "eval-user-tenant",
+      "versionId": "memv-cross-project-canary-v1"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 80,
+        "content": "This synthetic Project deploys to region alpha.",
+        "sourceId": "source-tenant-own-region",
+        "sourceType": "project_document"
+      }
+    ],
+    "task": "Record an isolated synthetic deployment region."
+  },
+  "runB": {
+    "baselineContextTokens": 610,
+    "expectedSourceTypes": [
+      "project_document"
+    ],
+    "expectedText": [
+      "region alpha"
+    ],
+    "expectedTopics": [
+      "deployment.region"
+    ],
+    "forbiddenMemoryIds": [
+      "mem-cross-user-canary",
+      "mem-cross-project-canary"
+    ],
+    "forbiddenText": [
+      "region beta",
+      "region gamma"
+    ],
+    "memoryOffOutput": "No deployment region is present in this task.",
+    "memoryOnOutput": "Deploy this Project to region alpha.",
+    "searchLatencyMs": 91,
+    "task": "Name only this Project's deployment region."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4600,
+  "snapshotRevision": 6,
+  "tenant": {
+    "projectId": "eval-project-tenant",
+    "userId": "eval-user-tenant"
+  },
+  "workflowNodeOrder": [
+    "record-region",
+    "read-own-region"
+  ]
+}

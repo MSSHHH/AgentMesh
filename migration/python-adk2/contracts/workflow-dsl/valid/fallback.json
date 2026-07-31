@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Stable fallback",
+  "description": "Stable fallback contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "fallback-worker",
+      "type": "agent",
+      "label": "fallback-worker",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "fallback-worker_output"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "fallback-worker"
+    },
+    {
+      "id": "e2",
+      "from": "fallback-worker",
+      "to": "end"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "fallback",
+    "generatedBy": "fallback-parser",
+    "warnings": [
+      {
+        "code": "fallback_linear_only",
+        "message": "Fallback generation uses a stable linear graph."
+      }
+    ]
+  }
+}

@@ -1,0 +1,227 @@
+"""Common Agent harness compatibility and platform invocation tests."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from shrimpcrab.agents.adapters import (
+    AgentPlatform,
+    ProviderRuntime,
+    build_invocation,
+    health_invocation,
+    stable_session_id,
+)
+from shrimpcrab.agents.harness import (
+    AgentProcessHarness,
+    InvocationExitClass,
+    InvocationLimits,
+    InvocationSpec,
+    InvocationValidationError,
+    StreamChunk,
+    _windows_force_kill_argv,
+)
+from shrimpcrab.agents.materialization import materialize_openclaw_config
+from shrimpcrab.principal import Principal
+from shrimpcrab.storage.local import LocalStore
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "fake_agent.py"
+
+
+def _spec(
+    workspace: Path,
+    *args: str,
+    environment: dict[str, str] | None = None,
+    redactions: tuple[str, ...] = (),
+    limits: InvocationLimits | None = None,
+) -> InvocationSpec:
+    env = environment or {}
+    return InvocationSpec(
+        invocation_id="fixture-invocation",
+        executable=sys.executable,
+        argv=(str(FIXTURE), *args),
+        cwd=workspace,
+        authorized_cwd_root=workspace,
+        environment=env,
+        allowed_environment_keys=frozenset(env),
+        redaction_values=redactions,
+        limits=limits or InvocationLimits(timeout_seconds=3),
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_harness_streams_in_order_and_redacts_split_secrets(tmp_path: Path) -> None:
+    chunks: list[StreamChunk] = []
+
+    async def collect(chunk: StreamChunk) -> None:
+        chunks.append(chunk)
+
+    result = await AgentProcessHarness().invoke(
+        Principal("owner"),
+        _spec(
+            tmp_path,
+            "stream",
+            environment={"FIXTURE_SECRET": "super-secret"},
+            redactions=("super-secret",),
+        ),
+        stream_sink=collect,
+    )
+    assert result.classification is InvocationExitClass.SUCCEEDED
+    assert "super-secret" not in result.stdout
+    assert "[redacted]" in result.stdout
+    assert "super-secret" not in "".join(chunk.text for chunk in chunks)
+    assert [chunk.sequence for chunk in chunks] == list(range(1, len(chunks) + 1))
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_harness_classifies_failure_and_externalizes_large_output(
+    tmp_path: Path,
+) -> None:
+    principal = Principal("owner")
+    failed = await AgentProcessHarness().invoke(
+        principal,
+        _spec(tmp_path, "failure"),
+    )
+    assert failed.classification is InvocationExitClass.FAILED
+    assert failed.exit_code == 7
+
+    store = LocalStore(tmp_path / "objects")
+    large = await AgentProcessHarness(artifact_store=store).invoke(
+        principal,
+        _spec(
+            tmp_path,
+            "large",
+            "5000",
+            limits=InvocationLimits(
+                timeout_seconds=3,
+                max_inline_output_bytes=1024,
+            ),
+        ),
+    )
+    assert large.classification is InvocationExitClass.SUCCEEDED
+    assert large.output_artifact is not None
+    assert large.output_artifact.size > 5000
+    assert len(large.stdout.encode()) <= 512
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_harness_timeout_and_cancellation_terminate_process_group(
+    tmp_path: Path,
+) -> None:
+    timed_out = await AgentProcessHarness().invoke(
+        Principal("owner"),
+        _spec(
+            tmp_path,
+            "hang",
+            "--descendant",
+            limits=InvocationLimits(
+                timeout_seconds=0.15,
+                terminate_grace_seconds=0.2,
+            ),
+        ),
+    )
+    assert timed_out.classification is InvocationExitClass.TIMED_OUT
+    assert not timed_out.orphaned
+
+    cancellation = asyncio.Event()
+    task = asyncio.create_task(
+        AgentProcessHarness().invoke(
+            Principal("owner"),
+            _spec(tmp_path, "hang"),
+            cancellation=cancellation,
+        )
+    )
+    await asyncio.sleep(0.05)
+    cancellation.set()
+    cancelled = await task
+    assert cancelled.classification is InvocationExitClass.CANCELLED
+
+
+@pytest.mark.unit
+def test_invocation_rejects_workspace_and_environment_escalation(tmp_path: Path) -> None:
+    outside = tmp_path.parent
+    with pytest.raises(InvocationValidationError, match="outside"):
+        InvocationSpec(
+            invocation_id="bad-cwd",
+            executable=sys.executable,
+            argv=(),
+            cwd=outside,
+            authorized_cwd_root=tmp_path,
+        ).validate()
+    with pytest.raises(InvocationValidationError, match="non-allowlisted"):
+        InvocationSpec(
+            invocation_id="bad-env",
+            executable=sys.executable,
+            argv=(),
+            cwd=tmp_path,
+            authorized_cwd_root=tmp_path,
+            environment={"SECRET": "value"},
+        ).validate()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("platform", list(AgentPlatform))
+def test_every_agent_adapter_passes_common_invocation_contract(
+    platform: AgentPlatform,
+    tmp_path: Path,
+) -> None:
+    invocation = build_invocation(
+        platform=platform,
+        invocation_id=f"fixture-{platform}",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="build safely",
+        provider=ProviderRuntime(
+            api_key="fixture-secret",
+            base_url="https://provider.example.com",
+            model="fixture-model",
+        ),
+    )
+    invocation.validate()
+    assert invocation.argv
+    assert "fixture-secret" not in invocation.argv
+    assert invocation.redaction_values == ("fixture-secret",)
+    command, args, timeout = health_invocation(platform)
+    assert command
+    assert args
+    assert timeout >= 5
+
+
+@pytest.mark.unit
+def test_openclaw_session_identity_is_stable_and_platform_independent() -> None:
+    assert stable_session_id("agent", "session") == stable_session_id("agent", "session")
+    assert stable_session_id("agent", "session").startswith("agent-")
+    assert os.sep not in stable_session_id("agent", "session")
+    assert _windows_force_kill_argv(42) == (
+        "taskkill",
+        "/PID",
+        "42",
+        "/T",
+        "/F",
+    )
+
+
+@pytest.mark.unit
+def test_openclaw_config_is_versioned_and_keeps_secret_out_of_disk(
+    tmp_path: Path,
+) -> None:
+    config = materialize_openclaw_config(
+        workspace=tmp_path,
+        invocation_id="fixture-invocation",
+        provider=ProviderRuntime(
+            api_key="must-not-be-written",
+            base_url="https://provider.example.com",
+            model="fixture-model",
+        ),
+    )
+    assert config == tmp_path / ".openclaw" / "generated" / "fixture-invocation.json"
+    content = config.read_text(encoding="utf-8")
+    assert "must-not-be-written" not in content
+    assert '"source": "env"' in content

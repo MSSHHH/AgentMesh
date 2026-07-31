@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Bounded evaluator optimizer loop",
+  "description": "Bounded evaluator optimizer loop contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "optimizer",
+      "type": "agent",
+      "label": "optimizer",
+      "kind": "optimizer",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "optimizer_output"
+    },
+    {
+      "id": "evaluator",
+      "type": "agent",
+      "label": "evaluator",
+      "kind": "evaluator",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "evaluator_output"
+    },
+    {
+      "id": "done",
+      "type": "condition",
+      "label": "Done?",
+      "expression": "score >= 0.9"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "optimizer"
+    },
+    {
+      "id": "e2",
+      "from": "optimizer",
+      "to": "evaluator"
+    },
+    {
+      "id": "e3",
+      "from": "evaluator",
+      "to": "done"
+    },
+    {
+      "id": "e4",
+      "from": "done",
+      "to": "end",
+      "branch": "yes"
+    },
+    {
+      "id": "e5",
+      "from": "done",
+      "to": "optimizer",
+      "branch": "no"
+    }
+  ],
+  "execution": {
+    "mode": "state-machine",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800,
+    "maxIterations": 3
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}

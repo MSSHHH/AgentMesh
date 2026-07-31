@@ -1,0 +1,1 @@
+"""ShrimpCrab Project Memory service."""

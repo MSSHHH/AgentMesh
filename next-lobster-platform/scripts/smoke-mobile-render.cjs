@@ -154,10 +154,14 @@ fs.writeFileSync(
   }, storageKey);
 
   async function waitForMode(mode) {
-    await page.waitForFunction((expectedMode) => {
-      const nav = document.querySelector('[data-mobile-app-nav="true"]');
-      return nav?.getAttribute('data-mobile-display-mode') === expectedMode;
-    }, mode, { timeout: 10000 });
+    try {
+      await page.waitForFunction((expectedMode) => {
+        const nav = document.querySelector('[data-mobile-app-nav="true"]');
+        return nav?.getAttribute('data-mobile-display-mode') === expectedMode;
+      }, mode, { timeout: 10000 });
+    } catch (error) {
+      throw new Error('Timed out waiting for mobile display mode ' + mode + ': ' + error.message);
+    }
   }
 
   function readMetrics() {
@@ -234,6 +238,20 @@ fs.writeFileSync(
   }
 
   await stubBackendApi();
+  await page.evaluate(() => {
+    window.localStorage.setItem('lobster-auth', JSON.stringify({
+      state: {
+        token: 'mobile-render-smoke-token',
+        user: {
+          id: 'mobile-render-smoke-user',
+          email: 'mobile-render@example.test',
+          username: 'mobile-render',
+        },
+      },
+      version: 0,
+    }));
+  });
+  await page.reload();
   await page.waitForSelector('[data-mobile-app-nav="true"]', { timeout: 10000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate((key) => window.localStorage.removeItem(key), storageKey);

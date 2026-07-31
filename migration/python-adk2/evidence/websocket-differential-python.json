@@ -1,0 +1,266 @@
+{
+  "generatedAt": "2026-07-31T14:46:33Z",
+  "sourceFixtures": "../migration/python-adk2/contracts/websocket-fixtures.json",
+  "summary": {
+    "scenarios": 13,
+    "matched": 13,
+    "failed": 0,
+    "knownLegacyDefectReplaced": true,
+    "extendedScenarios": 3,
+    "extendedMatched": 3
+  },
+  "results": [
+    {
+      "channel": "workflow",
+      "interaction": "connect",
+      "matched": true,
+      "expected": {
+        "type": "connected",
+        "payload": {
+          "channel": "workflow",
+          "projectId": "<ID>",
+          "status": "ready"
+        }
+      },
+      "actual": {
+        "type": "connected",
+        "payload": {
+          "channel": "workflow",
+          "projectId": "<ID>",
+          "status": "ready"
+        }
+      }
+    },
+    {
+      "channel": "workflow",
+      "interaction": "ping-pong",
+      "matched": true,
+      "expected": {
+        "type": "pong"
+      },
+      "actual": {
+        "type": "pong"
+      }
+    },
+    {
+      "channel": "workflow",
+      "interaction": "close",
+      "matched": true,
+      "expected": {
+        "code": 1000,
+        "reason": "fixture complete"
+      },
+      "actual": {
+        "code": 1000,
+        "reason": "fixture complete"
+      }
+    },
+    {
+      "channel": "workflow",
+      "interaction": "reconnect",
+      "matched": true,
+      "expected": {
+        "type": "connected",
+        "payload": {
+          "channel": "workflow",
+          "projectId": "<ID>",
+          "status": "ready"
+        }
+      },
+      "actual": {
+        "type": "connected",
+        "payload": {
+          "channel": "workflow",
+          "projectId": "<ID>",
+          "status": "ready"
+        }
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "connect",
+      "matched": true,
+      "expected": {
+        "type": "connected",
+        "payload": {
+          "agentId": "<ID>",
+          "agentName": "WebSocket Fixture Agent",
+          "platform": null,
+          "conversationId": null,
+          "sessionId": null,
+          "status": "ready"
+        }
+      },
+      "actual": {
+        "type": "connected",
+        "payload": {
+          "agentId": "<ID>",
+          "agentName": "WebSocket Fixture Agent",
+          "platform": null,
+          "conversationId": null,
+          "sessionId": null,
+          "status": "ready"
+        }
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "ping-pong",
+      "matched": true,
+      "expected": {
+        "type": "pong"
+      },
+      "actual": {
+        "type": "pong"
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "unknown-message",
+      "matched": true,
+      "expected": {
+        "type": "error",
+        "payload": "Unknown message type"
+      },
+      "actual": {
+        "type": "error",
+        "payload": "Unknown message type"
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "malformed-message",
+      "matched": true,
+      "expected": {
+        "type": "error",
+        "payload": "Invalid message format"
+      },
+      "actual": {
+        "type": "error",
+        "payload": "Invalid message format"
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "empty-chat-message",
+      "matched": true,
+      "expected": {
+        "type": "error",
+        "payload": "Empty message"
+      },
+      "actual": {
+        "type": "error",
+        "payload": "Empty message"
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "close",
+      "matched": true,
+      "expected": {
+        "code": 1000,
+        "reason": "fixture complete"
+      },
+      "actual": {
+        "code": 1000,
+        "reason": "fixture complete"
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "reconnect",
+      "matched": true,
+      "expected": {
+        "type": "connected",
+        "payload": {
+          "agentId": "<ID>",
+          "agentName": "WebSocket Fixture Agent",
+          "platform": null,
+          "conversationId": null,
+          "sessionId": null,
+          "status": "ready"
+        }
+      },
+      "actual": {
+        "type": "connected",
+        "payload": {
+          "agentId": "<ID>",
+          "agentName": "WebSocket Fixture Agent",
+          "platform": null,
+          "conversationId": null,
+          "sessionId": null,
+          "status": "ready"
+        }
+      }
+    },
+    {
+      "channel": "chat",
+      "interaction": "unauthorized-agent-close",
+      "matched": true,
+      "expected": {
+        "code": 4004,
+        "reason": "Agent not found or unauthorized"
+      },
+      "actual": {
+        "code": 4004,
+        "reason": "Agent not found or unauthorized"
+      }
+    },
+    {
+      "channel": "authentication",
+      "interaction": "malformed-token-safe-replacement",
+      "matched": true,
+      "expected": {
+        "code": 4002,
+        "reason": "Invalid token",
+        "serverHealthy": true
+      },
+      "actual": {
+        "code": 4002,
+        "reason": "Invalid token",
+        "serverHealthy": true
+      }
+    }
+  ],
+  "extendedResults": [
+    {
+      "interaction": "chat-start",
+      "matched": true,
+      "actual": {
+        "type": "session_started",
+        "payload": {
+          "sessionId": "<ID>",
+          "conversationId": "<ID>",
+          "agentId": "<ID>"
+        }
+      }
+    },
+    {
+      "interaction": "chat-stop",
+      "matched": true,
+      "actual": {
+        "type": "session_stopped",
+        "payload": {
+          "agentId": "<ID>",
+          "conversationId": "<ID>",
+          "sessionId": "<ID>"
+        }
+      }
+    },
+    {
+      "interaction": "chat-session-reconnect",
+      "matched": true,
+      "actual": {
+        "type": "connected",
+        "payload": {
+          "agentId": "<ID>",
+          "agentName": "WebSocket Fixture Agent",
+          "platform": null,
+          "conversationId": "<ID>",
+          "sessionId": "<ID>",
+          "status": "ready"
+        }
+      }
+    }
+  ]
+}

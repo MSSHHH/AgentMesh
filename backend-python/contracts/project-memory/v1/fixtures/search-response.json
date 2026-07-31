@@ -1,0 +1,41 @@
+{
+  "projectRevision": 3,
+  "results": [
+    {
+      "memoryId": "mem_contract_1",
+      "versionId": "memv_contract_1",
+      "type": "semantic",
+      "content": "The project memory store uses PostgreSQL with pgvector.",
+      "score": 0.91,
+      "scoreBreakdown": {
+        "fusedRelevance": 0.9,
+        "authority": 0.8,
+        "importance": 0.9,
+        "confidence": 0.95,
+        "typeAwareRecency": 0.85
+      },
+      "sources": [
+        {
+          "sourceId": "source_doc_1",
+          "sourceType": "project_document",
+          "logicalPath": "docs/architecture.md",
+          "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "evidenceExcerpt": "The project memory store uses PostgreSQL with pgvector."
+        }
+      ],
+      "tokenCount": 11
+    }
+  ],
+  "metadata": {
+    "retrievalLatencyMs": 12.5,
+    "packedTokenCount": 11,
+    "memoryBudgetTokens": 4000,
+    "embeddingGeneration": 1,
+    "embeddingModel": "text-embedding-3-small",
+    "targetModel": "gpt-4o-mini",
+    "tokenizerEncoding": "o200k_base",
+    "lexicalCandidateCount": 1,
+    "vectorCandidateCount": 1,
+    "selectedVersionIds": ["memv_contract_1"]
+  }
+}

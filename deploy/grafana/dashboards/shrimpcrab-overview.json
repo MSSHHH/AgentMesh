@@ -1,0 +1,46 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {
+      "title": "HTTP 5xx rate",
+      "type": "timeseries",
+      "targets": [{"expr": "rate(shrimpcrab_http_requests_total{status_family=\"5xx\"}[5m])"}],
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 0}
+    },
+    {
+      "title": "Oldest queued job",
+      "type": "timeseries",
+      "targets": [{"expr": "shrimpcrab_job_oldest_age_seconds"}],
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 0}
+    },
+    {
+      "title": "Expired leases / process orphans",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "shrimpcrab_leases_expired", "legendFormat": "expired leases"},
+        {"expr": "shrimpcrab_process_orphans", "legendFormat": "process orphans"}
+      ],
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 0}
+    },
+    {
+      "title": "Database pool",
+      "type": "timeseries",
+      "targets": [
+        {"expr": "shrimpcrab_database_pool_checked_out", "legendFormat": "checked out"},
+        {"expr": "shrimpcrab_database_pool_size", "legendFormat": "size"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+    },
+    {
+      "title": "Event replay lag",
+      "type": "timeseries",
+      "targets": [{"expr": "shrimpcrab_event_replay_lag"}],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+    }
+  ],
+  "schemaVersion": 41,
+  "tags": ["shrimpcrab", "python-adk2"],
+  "title": "ShrimpCrab Python Backend",
+  "uid": "shrimpcrab-python"
+}

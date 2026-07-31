@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Missing start",
+  "description": "Missing start contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "worker",
+      "type": "agent",
+      "label": "worker",
+      "kind": "worker",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "worker_output"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "worker",
+      "to": "end"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}

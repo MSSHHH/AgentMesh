@@ -1,0 +1,9 @@
+{
+  "frontendTypeSha256": "94a07e063636585563c428b1a8d6747af124df9a662c01e20c3e4e5831dedc58",
+  "frontendTypeSource": "next-lobster-platform/src/types/index.ts",
+  "generated": {
+    "openapi.json": "d423dc14b72bd263cb9536f9673c24018fdeea5a072d243efa73d5d4b52ba400",
+    "websocket.schema.json": "603d9025913e4c7621c159a822f624390c027a3243ad77c793af6d54c11368ba",
+    "workflow-dsl-1.0.pydantic.schema.json": "45969a51c04536d360aa1b90bd7ab0f536bf90f42f43560183890f4a05969309"
+  }
+}

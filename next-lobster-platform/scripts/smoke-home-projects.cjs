@@ -96,20 +96,8 @@ for (const required of [
 for (const required of [
   'PROJECT_ICON_OPTIONS',
   'ProjectIconPicker',
-  'ProjectGanttEditor',
   '项目名称',
   '项目简介',
-  '备注',
-  'Git 分支',
-  'Git 版本',
-  'Git 远端',
-  '绑定团队',
-  '服务器工作空间',
-  'ganttEnabled',
-  'ganttPlan',
-  'gitRemote',
-  'gitBranch',
-  'gitCommit',
   'teamIds',
 ]) {
   assert(projects.includes(required), `Projects page missing ${required}`);

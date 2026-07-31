@@ -1,0 +1,15 @@
+{
+  "userId": "user_contract",
+  "projectId": "project_contract",
+  "workflowTask": "Implement the selected database design",
+  "node": {
+    "id": "agent-backend",
+    "role": "backend engineer",
+    "task": "Create the persistence layer"
+  },
+  "upstreamSummary": "Architecture review selected PostgreSQL.",
+  "types": ["semantic", "episodic", "procedural"],
+  "maxTokens": 4000,
+  "availableInputTokens": 20000,
+  "targetModel": "gpt-4o-mini"
+}

@@ -1,0 +1,137 @@
+{
+  "formatVersion": 1,
+  "fixtureRoot": "fixture-root",
+  "regularFiles": [
+    {
+      "path": "uploads/unicode-你好.txt",
+      "bytes": 50,
+      "sha256": "1d8da1751e83347fff4d3101e4f5f24b1cf3613ca4ff2eda2b35c7cbd4e44045"
+    },
+    {
+      "path": "uploads/config.json",
+      "bytes": 70,
+      "sha256": "9ee74719f0607bfc20bbd73a8c273c6f50d0cf9a957a3f949310d4ede2c18a53"
+    },
+    {
+      "path": "artifacts/report.md",
+      "bytes": 47,
+      "sha256": "1ed2effe0168c5df201a284557382b2ef801e78d9696c5b75f12744af2539c14"
+    },
+    {
+      "path": "artifacts/nested/result.json",
+      "bytes": 45,
+      "sha256": "f1adb2a4c90e7f213216efe1d5b3c0a2c1465aeb26cdfaded3fc09684ad11ffe"
+    },
+    {
+      "path": "uploads/binary.dat",
+      "bytes": 7,
+      "sha256": "7bb6463b30f9e301fed333cdf8960ca9497b602ccd8eeb46ae42693fdea15a4d"
+    }
+  ],
+  "symlinks": [
+    {
+      "path": "symlinks/internal-report",
+      "target": "../artifacts/report.md",
+      "disposition": "allow-inside-root"
+    },
+    {
+      "path": "symlinks/escape-attempt",
+      "target": "../../../../outside-workspace.txt",
+      "disposition": "reject-outside-root"
+    }
+  ],
+  "archive": {
+    "path": "archives/mixed-safety.zip",
+    "bytes": 6855,
+    "sha256": "3ee3618d174901d54a7091f28bd55ac8025f4a11007d89dd44e493c4b87c6cb9",
+    "entries": [
+      {
+        "path": "absolute.txt",
+        "uncompressedBytes": 58,
+        "disposition": "allow"
+      },
+      {
+        "path": "escape.txt",
+        "uncompressedBytes": 59,
+        "disposition": "allow"
+      },
+      {
+        "path": "large/repetitive-6mib.bin",
+        "uncompressedBytes": 6291456,
+        "disposition": "allow"
+      },
+      {
+        "path": "safe/nested/data.json",
+        "uncompressedBytes": 17,
+        "disposition": "allow"
+      },
+      {
+        "path": "safe/readme.txt",
+        "uncompressedBytes": 19,
+        "disposition": "allow"
+      }
+    ],
+    "extractionPolicy": "Reject absolute paths, traversal, symlink escapes, and entries whose resolved target leaves the extraction root."
+  },
+  "largeFile": {
+    "archiveEntry": "large/repetitive-6mib.bin",
+    "uncompressedBytes": 6291456,
+    "generationRecipe": "Buffer.alloc(6 * 1024 * 1024, 0x41)",
+    "expectedHandling": "stream-with-size-limit"
+  },
+  "pathCases": [
+    {
+      "input": "C:\\Users\\fixture\\project\\report.md",
+      "platform": "posix",
+      "normalized": "/mnt/c/Users/fixture/project/report.md",
+      "disposition": "allow-after-root-check"
+    },
+    {
+      "input": "D:/workspace/artifact.json",
+      "platform": "posix",
+      "normalized": "/mnt/d/workspace/artifact.json",
+      "disposition": "allow-after-root-check"
+    },
+    {
+      "input": "/mnt/c/Users/fixture/project/report.md",
+      "platform": "win32",
+      "normalized": "C:\\Users\\fixture\\project\\report.md",
+      "disposition": "allow-after-root-check"
+    },
+    {
+      "input": "../secrets.txt",
+      "platform": "any",
+      "disposition": "reject-traversal"
+    },
+    {
+      "input": "uploads/../../secrets.txt",
+      "platform": "any",
+      "disposition": "reject-traversal"
+    },
+    {
+      "input": "/etc/passwd",
+      "platform": "posix",
+      "disposition": "reject-outside-root"
+    },
+    {
+      "input": "\\\\server\\share\\secret.txt",
+      "platform": "win32",
+      "disposition": "reject-unc-outside-root"
+    },
+    {
+      "input": "uploads/%2e%2e/%2e%2e/secrets.txt",
+      "platform": "any",
+      "disposition": "reject-after-url-decoding"
+    }
+  ],
+  "expectedCoverage": [
+    "uploads",
+    "archives",
+    "artifacts",
+    "symlinks",
+    "traversal",
+    "windows-paths",
+    "wsl-paths",
+    "large-files"
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "generatedAt": "2026-07-31T14:46:34Z",
+  "summary": {
+    "families": 9,
+    "passed": 9,
+    "failed": 0
+  },
+  "supplementalAutomatedCoverage": [
+    "TenantRepository ownership mutation and deletion",
+    "background job lease ownership and stale-owner fencing",
+    "ArtifactStore, snapshot, and object identity tenant boundaries",
+    "Project Memory search, job, review, evidence, and deletion tenant isolation",
+    "WebSocket subscription authorization and malformed-token process safety"
+  ],
+  "cases": [
+    {
+      "family": "agent",
+      "method": "GET",
+      "pathTemplate": "/api/agents/4ff9e89531f349c481f6ef145ed7fd82",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "provider",
+      "method": "GET",
+      "pathTemplate": "/api/providers/dd3452aecbb8463dbba77914afd697d9",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "project",
+      "method": "GET",
+      "pathTemplate": "/api/projects/c57de92a58124453a3bab8b6b4b07036",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "project-snapshot",
+      "method": "GET",
+      "pathTemplate": "/api/projects/c57de92a58124453a3bab8b6b4b07036/files",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "architecture",
+      "method": "GET",
+      "pathTemplate": "/api/architectures/30416fd227b3409ab5665f7db54dbf63",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "conversation-messages",
+      "method": "GET",
+      "pathTemplate": "/api/conversations/19fab7f8b8af420ab9c9d41025eb9dfe/messages",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "workflow-execution",
+      "method": "GET",
+      "pathTemplate": "/api/workflows/executions/238f419567974c158aa754a38091f44b",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "integration",
+      "method": "GET",
+      "pathTemplate": "/api/integrations/feishu/config/team/30416fd227b3409ab5665f7db54dbf63",
+      "ownerStatus": 200,
+      "outsiderStatus": 404,
+      "identifierLeaked": false,
+      "passed": true
+    },
+    {
+      "family": "tea-party",
+      "method": "GET",
+      "pathTemplate": "/api/agents/tea-party/sessions/authorization-matrix",
+      "ownerStatus": 200,
+      "outsiderStatus": 200,
+      "identifierLeaked": false,
+      "passed": true
+    }
+  ]
+}

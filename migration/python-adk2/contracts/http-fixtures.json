@@ -1,0 +1,761 @@
+{
+  "generatedAt": "2026-07-30T16:25:27.401Z",
+  "generator": "tools/legacy-contracts/capture-http-fixtures.mjs",
+  "isolation": {
+    "database": "temporary SQLite database",
+    "workspace": "temporary workspace root",
+    "credentials": "fixture-only JWT secret and user"
+  },
+  "summary": {
+    "groups": 13,
+    "scenarios": 26,
+    "successScenarios": 13,
+    "failureScenarios": 13
+  },
+  "groups": [
+    "agents",
+    "architectures",
+    "auth",
+    "conversations",
+    "integrations",
+    "market",
+    "profile",
+    "projects",
+    "providers",
+    "root",
+    "social",
+    "upload",
+    "workflows"
+  ],
+  "fixtures": [
+    {
+      "group": "root",
+      "name": "health",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/health",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "status": "ok",
+          "timestamp": "<TIMESTAMP>",
+          "wsPort": "<PORT>"
+        }
+      }
+    },
+    {
+      "group": "root",
+      "name": "avatar-missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/agents/missing/avatar/missing.png",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 401,
+        "contentType": "application/json",
+        "body": {
+          "message": "未提供认证令牌"
+        }
+      }
+    },
+    {
+      "group": "auth",
+      "name": "register",
+      "kind": "success",
+      "request": {
+        "method": "POST",
+        "path": "/auth/register",
+        "authenticated": false,
+        "body": {
+          "email": "contract@example.test",
+          "username": "contract-user",
+          "password": "<REDACTED>"
+        }
+      },
+      "response": {
+        "status": 201,
+        "contentType": "application/json",
+        "body": {
+          "user": {
+            "id": "<ID>",
+            "email": "contract@example.test",
+            "username": "contract-user"
+          },
+          "accessToken": "<TOKEN>"
+        }
+      }
+    },
+    {
+      "group": "auth",
+      "name": "login-invalid",
+      "kind": "failure",
+      "request": {
+        "method": "POST",
+        "path": "/auth/login",
+        "authenticated": false,
+        "body": {
+          "email": "contract@example.test",
+          "password": "<REDACTED>"
+        }
+      },
+      "response": {
+        "status": 401,
+        "contentType": "application/json",
+        "body": {
+          "message": "邮箱或密码错误"
+        }
+      }
+    },
+    {
+      "group": "agents",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/agents",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "agents": []
+        }
+      }
+    },
+    {
+      "group": "agents",
+      "name": "missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/agents/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "Agent不存在"
+        }
+      }
+    },
+    {
+      "group": "conversations",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/conversations",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "conversations": []
+        }
+      }
+    },
+    {
+      "group": "conversations",
+      "name": "missing-agent",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/conversations/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "Agent不存在"
+        }
+      }
+    },
+    {
+      "group": "upload",
+      "name": "template",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/upload/template",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "template": {
+            "schemaVersion": "1.0",
+            "name": "my-agent",
+            "version": "1.0.0",
+            "description": "可选：上传文件夹时不需要此文件"
+          },
+          "note": "manifest.json 为可选项；直接上传文件夹即可，文件会保存到你的 workspace 目录"
+        }
+      }
+    },
+    {
+      "group": "upload",
+      "name": "missing-name",
+      "kind": "failure",
+      "request": {
+        "method": "POST",
+        "path": "/api/upload",
+        "authenticated": true,
+        "body": {}
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "message": "请提供 Agent 名称"
+        }
+      }
+    },
+    {
+      "group": "market",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/market?limit=2",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "agents": [
+            {
+              "id": "<ID>",
+              "name": "官方agent",
+              "description": "Official OpenClaw workspace agent template.",
+              "ownerUserId": "<ID>",
+              "latestVersion": "1.0.0",
+              "visibility": "public",
+              "status": "active",
+              "tags": [
+                "official-agent",
+                "official-lobster",
+                "quick-adopt",
+                "openclaw-workspace",
+                "platform:openclaw"
+              ],
+              "icon": "/claw_profile/03.png",
+              "coverImage": "",
+              "downloadCount": 0,
+              "rating": 0,
+              "createdAt": "<TIMESTAMP>",
+              "updatedAt": "<TIMESTAMP>",
+              "ownerUsername": "OpenClaw Official",
+              "hasWorkspace": true,
+              "workspaceSize": 997,
+              "cachedAvatarUrl": "/claw_profile/03.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "market",
+      "name": "missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/market/missing",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "市场Agent不存在"
+        }
+      }
+    },
+    {
+      "group": "social",
+      "name": "feed",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/social/feed?limit=2",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "posts": []
+        }
+      }
+    },
+    {
+      "group": "social",
+      "name": "missing-post",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/social/posts/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "帖子不存在"
+        }
+      }
+    },
+    {
+      "group": "profile",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/profile",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "files": [
+            {
+              "filename": "01.png",
+              "label": "01",
+              "url": "/api/profile/01.png"
+            },
+            {
+              "filename": "02.png",
+              "label": "02",
+              "url": "/api/profile/02.png"
+            },
+            {
+              "filename": "03.png",
+              "label": "03",
+              "url": "/api/profile/03.png"
+            },
+            {
+              "filename": "04.png",
+              "label": "04",
+              "url": "/api/profile/04.png"
+            },
+            {
+              "filename": "babyshark-executor-blue.png",
+              "label": "babyshark-executor-blue",
+              "url": "/api/profile/babyshark-executor-blue.png"
+            },
+            {
+              "filename": "clam-cache-lavender.png",
+              "label": "clam-cache-lavender",
+              "url": "/api/profile/clam-cache-lavender.png"
+            },
+            {
+              "filename": "crab-approver.png",
+              "label": "crab-approver",
+              "url": "/api/profile/crab-approver.png"
+            },
+            {
+              "filename": "crab-compliance-teal.png",
+              "label": "crab-compliance-teal",
+              "url": "/api/profile/crab-compliance-teal.png"
+            },
+            {
+              "filename": "crab-guard.png",
+              "label": "crab-guard",
+              "url": "/api/profile/crab-guard.png"
+            },
+            {
+              "filename": "crab-librarian-steel.png",
+              "label": "crab-librarian-steel",
+              "url": "/api/profile/crab-librarian-steel.png"
+            },
+            {
+              "filename": "crab-qa.png",
+              "label": "crab-qa",
+              "url": "/api/profile/crab-qa.png"
+            },
+            {
+              "filename": "crab-risk-plum.png",
+              "label": "crab-risk-plum",
+              "url": "/api/profile/crab-risk-plum.png"
+            },
+            {
+              "filename": "dolphin-monitor-sky.png",
+              "label": "dolphin-monitor-sky",
+              "url": "/api/profile/dolphin-monitor-sky.png"
+            },
+            {
+              "filename": "hermitcrab-archive-sand.png",
+              "label": "hermitcrab-archive-sand",
+              "url": "/api/profile/hermitcrab-archive-sand.png"
+            },
+            {
+              "filename": "jellyfish-brainstorm-lime.png",
+              "label": "jellyfish-brainstorm-lime",
+              "url": "/api/profile/jellyfish-brainstorm-lime.png"
+            },
+            {
+              "filename": "jellyfish-concierge-sky.png",
+              "label": "jellyfish-concierge-sky",
+              "url": "/api/profile/jellyfish-concierge-sky.png"
+            },
+            {
+              "filename": "jellyfish-guide.png",
+              "label": "jellyfish-guide",
+              "url": "/api/profile/jellyfish-guide.png"
+            },
+            {
+              "filename": "jellyfish-notes-lilac.png",
+              "label": "jellyfish-notes-lilac",
+              "url": "/api/profile/jellyfish-notes-lilac.png"
+            },
+            {
+              "filename": "jellyfish-pm.png",
+              "label": "jellyfish-pm",
+              "url": "/api/profile/jellyfish-pm.png"
+            },
+            {
+              "filename": "lobster-captain-coral.png",
+              "label": "lobster-captain-coral",
+              "url": "/api/profile/lobster-captain-coral.png"
+            },
+            {
+              "filename": "lobster-ops-maroon.png",
+              "label": "lobster-ops-maroon",
+              "url": "/api/profile/lobster-ops-maroon.png"
+            },
+            {
+              "filename": "manta-search-navy.png",
+              "label": "manta-search-navy",
+              "url": "/api/profile/manta-search-navy.png"
+            },
+            {
+              "filename": "octopus-builder-teal.png",
+              "label": "octopus-builder-teal",
+              "url": "/api/profile/octopus-builder-teal.png"
+            },
+            {
+              "filename": "octopus-devops.png",
+              "label": "octopus-devops",
+              "url": "/api/profile/octopus-devops.png"
+            },
+            {
+              "filename": "octopus-orchestrator.png",
+              "label": "octopus-orchestrator",
+              "url": "/api/profile/octopus-orchestrator.png"
+            },
+            {
+              "filename": "octopus-router-rose.png",
+              "label": "octopus-router-rose",
+              "url": "/api/profile/octopus-router-rose.png"
+            },
+            {
+              "filename": "octopus-scheduler-indigo.png",
+              "label": "octopus-scheduler-indigo",
+              "url": "/api/profile/octopus-scheduler-indigo.png"
+            },
+            {
+              "filename": "pufferfish-security-olive.png",
+              "label": "pufferfish-security-olive",
+              "url": "/api/profile/pufferfish-security-olive.png"
+            },
+            {
+              "filename": "seahorse-messenger-gold.png",
+              "label": "seahorse-messenger-gold",
+              "url": "/api/profile/seahorse-messenger-gold.png"
+            },
+            {
+              "filename": "seahorse-reminder-mint.png",
+              "label": "seahorse-reminder-mint",
+              "url": "/api/profile/seahorse-reminder-mint.png"
+            },
+            {
+              "filename": "shrimp-analyst-peach.png",
+              "label": "shrimp-analyst-peach",
+              "url": "/api/profile/shrimp-analyst-peach.png"
+            },
+            {
+              "filename": "shrimp-backend-indigo.png",
+              "label": "shrimp-backend-indigo",
+              "url": "/api/profile/shrimp-backend-indigo.png"
+            },
+            {
+              "filename": "shrimp-dev.png",
+              "label": "shrimp-dev",
+              "url": "/api/profile/shrimp-dev.png"
+            },
+            {
+              "filename": "shrimp-docs.png",
+              "label": "shrimp-docs",
+              "url": "/api/profile/shrimp-docs.png"
+            },
+            {
+              "filename": "shrimp-frontend-mint.png",
+              "label": "shrimp-frontend-mint",
+              "url": "/api/profile/shrimp-frontend-mint.png"
+            },
+            {
+              "filename": "shrimp-notifier-yellow.png",
+              "label": "shrimp-notifier-yellow",
+              "url": "/api/profile/shrimp-notifier-yellow.png"
+            },
+            {
+              "filename": "shrimp-runner.png",
+              "label": "shrimp-runner",
+              "url": "/api/profile/shrimp-runner.png"
+            },
+            {
+              "filename": "shrimp-scout-ghost.png",
+              "label": "shrimp-scout-ghost",
+              "url": "/api/profile/shrimp-scout-ghost.png"
+            },
+            {
+              "filename": "squid-research-silver.png",
+              "label": "squid-research-silver",
+              "url": "/api/profile/squid-research-silver.png"
+            },
+            {
+              "filename": "squid-writer-periwinkle.png",
+              "label": "squid-writer-periwinkle",
+              "url": "/api/profile/squid-writer-periwinkle.png"
+            },
+            {
+              "filename": "starfish-helper-pink.png",
+              "label": "starfish-helper-pink",
+              "url": "/api/profile/starfish-helper-pink.png"
+            },
+            {
+              "filename": "turtle-carrier-green.png",
+              "label": "turtle-carrier-green",
+              "url": "/api/profile/turtle-carrier-green.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "group": "profile",
+      "name": "invalid-file",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/profile/not-an-image",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "message": "无效的文件名"
+        }
+      }
+    },
+    {
+      "group": "providers",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/providers",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "providers": []
+        }
+      }
+    },
+    {
+      "group": "providers",
+      "name": "missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/providers/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "供应商不存在"
+        }
+      }
+    },
+    {
+      "group": "workflows",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/workflows/executions",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "executions": []
+        }
+      }
+    },
+    {
+      "group": "workflows",
+      "name": "missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/workflows/executions/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "Workflow execution not found."
+        }
+      }
+    },
+    {
+      "group": "projects",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/projects",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "projects": []
+        }
+      }
+    },
+    {
+      "group": "projects",
+      "name": "missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/projects/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "项目不存在"
+        }
+      }
+    },
+    {
+      "group": "architectures",
+      "name": "list",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/architectures",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "architectures": []
+        }
+      }
+    },
+    {
+      "group": "architectures",
+      "name": "legacy-alias-missing",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/architectures/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "contentType": "application/json",
+        "body": {
+          "message": "团队不存在"
+        }
+      }
+    },
+    {
+      "group": "integrations",
+      "name": "public-callback",
+      "kind": "success",
+      "request": {
+        "method": "GET",
+        "path": "/api/integrations/feishu/agent/missing/token",
+        "authenticated": false,
+        "body": null
+      },
+      "response": {
+        "status": 200,
+        "contentType": "application/json",
+        "body": {
+          "ok": true,
+          "message": "Feishu event callback endpoint is reachable. Configure this URL in Feishu event subscriptions.",
+          "scope": "agent",
+          "subjectId": "<ID>"
+        }
+      }
+    },
+    {
+      "group": "integrations",
+      "name": "invalid-scope",
+      "kind": "failure",
+      "request": {
+        "method": "GET",
+        "path": "/api/integrations/feishu/webhook/invalid/missing",
+        "authenticated": true,
+        "body": null
+      },
+      "response": {
+        "status": 400,
+        "contentType": "application/json",
+        "body": {
+          "message": "scope 必须是 agent 或 team"
+        }
+      }
+    }
+  ]
+}

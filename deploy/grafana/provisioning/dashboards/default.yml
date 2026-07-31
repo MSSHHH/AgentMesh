@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ShrimpCrab
+    folder: ShrimpCrab
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

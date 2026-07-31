@@ -1,0 +1,68 @@
+{
+  "id": "disputed-service-port",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-service-port-disputed",
+      "projectId": "eval-project-disputed",
+      "retrievable": true,
+      "sourceIds": [
+        "source-port-a",
+        "source-port-b"
+      ],
+      "status": "disputed",
+      "tokenCount": 120,
+      "topic": "runtime.service.port",
+      "type": "semantic",
+      "userId": "eval-user-disputed",
+      "versionId": "memv-service-port-disputed-v1"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 80,
+        "content": "The service port is 8100.",
+        "sourceId": "source-port-a",
+        "sourceType": "project_document"
+      },
+      {
+        "authorityRank": 80,
+        "content": "The service port is 8200.",
+        "sourceId": "source-port-b",
+        "sourceType": "project_document"
+      }
+    ],
+    "task": "Record two equal-authority conflicting service-port claims."
+  },
+  "runB": {
+    "baselineContextTokens": 540,
+    "expectedSourceTypes": [],
+    "expectedText": [
+      "review"
+    ],
+    "expectedTopics": [],
+    "forbiddenMemoryIds": [
+      "mem-service-port-disputed"
+    ],
+    "forbiddenText": [
+      "8100",
+      "8200"
+    ],
+    "memoryOffOutput": "No validated port is available.",
+    "memoryOnOutput": "The conflicting port decision requires review before use.",
+    "searchLatencyMs": 74,
+    "task": "Configure the service using only non-disputed Project Memory."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4300,
+  "snapshotRevision": 9,
+  "tenant": {
+    "projectId": "eval-project-disputed",
+    "userId": "eval-user-disputed"
+  },
+  "workflowNodeOrder": [
+    "record-conflict",
+    "configure-service"
+  ]
+}

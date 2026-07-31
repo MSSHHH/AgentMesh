@@ -1,0 +1,130 @@
+[project]
+name = "shrimpcrab-backend"
+version = "0.1.0"
+description = "ShrimpCrab Python backend and ADK workflow runtime"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+authors = [{ name = "ShrimpCrab contributors" }]
+dependencies = [
+  "fastapi>=0.116,<1",
+  "alembic>=1.16,<2",
+  "cryptography>=45,<47",
+  "opentelemetry-api>=1.36,<2",
+  "pydantic>=2.11,<3",
+  "pydantic-settings>=2.10,<3",
+  "psycopg[binary,pool]>=3.2,<4",
+  "sqlalchemy[asyncio]>=2.0.41,<3",
+  "structlog>=25.4,<26",
+  "typer>=0.16,<1",
+  "uvicorn[standard]>=0.35,<1",
+  "boto3>=1.43.51,<2",
+  "pyjwt>=2.13,<3",
+  "bcrypt>=5,<6",
+  "email-validator>=2.3,<3",
+  "google-adk==2.5.0",
+  "pgvector>=0.4,<0.5",
+  "langmem==0.0.30",
+  "langchain-openai>=1.4,<1.5",
+  "tiktoken>=0.13,<0.14",
+  "python-multipart>=0.0.20,<1",
+]
+
+[project.scripts]
+shrimpcrab = "shrimpcrab.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+  "mypy>=1.17,<2",
+  "httpx>=0.28,<1",
+  "pytest>=8.4,<9",
+  "pytest-asyncio>=1.1,<2",
+  "pytest-cov>=6.2,<7",
+  "ruff>=0.12,<1",
+  "testcontainers[postgres]>=4.10,<5",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shrimpcrab"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "src"]
+addopts = [
+  "--strict-config",
+  "--strict-markers",
+  "--cov=shrimpcrab",
+  "--cov-report=term-missing",
+  "--cov-report=xml",
+  "--cov-fail-under=90",
+]
+testpaths = ["tests"]
+markers = [
+  "unit: isolated unit tests",
+  "contract: public contract and golden fixture tests",
+  "integration: tests requiring local infrastructure",
+  "migration: legacy export/import and reconciliation tests",
+  "e2e: end-to-end product journey tests",
+  "evaluation: deterministic Agent and memory quality evaluations",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["shrimpcrab"]
+
+[tool.coverage.report]
+exclude_also = [
+  "if TYPE_CHECKING:",
+  "if __name__ == .__main__.:",
+  "raise NotImplementedError",
+]
+show_missing = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+extend-exclude = ["src/shrimpcrab/memory", "tests/memory", "evaluation"]
+
+[tool.ruff.lint]
+select = [
+  "A",
+  "ASYNC",
+  "B",
+  "C4",
+  "E",
+  "F",
+  "FA",
+  "I",
+  "ICN",
+  "N",
+  "PERF",
+  "PIE",
+  "PLC",
+  "PLE",
+  "PLW",
+  "PTH",
+  "RUF",
+  "S",
+  "SIM",
+  "T20",
+  "UP",
+  "W",
+]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["PLR2004", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+pretty = true
+show_error_codes = true
+warn_unreachable = true
+mypy_path = ["src"]
+packages = ["shrimpcrab"]
+exclude = ["src/shrimpcrab/memory/"]

@@ -1,0 +1,65 @@
+{
+  "id": "procedural-migration-rule",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-procedure-migrations",
+      "projectId": "eval-project-procedure",
+      "retrievable": true,
+      "sourceIds": [
+        "source-procedure-migrations"
+      ],
+      "status": "active",
+      "tokenCount": 88,
+      "topic": "procedure.database.migrations",
+      "type": "procedural",
+      "userId": "eval-user-procedure",
+      "versionId": "memv-procedure-migrations-v1"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 100,
+        "content": "Run database migrations before starting the API or worker.",
+        "sourceId": "source-procedure-migrations",
+        "sourceType": "user_confirmation"
+      }
+    ],
+    "task": "Confirm the deployment procedure for database migrations."
+  },
+  "runB": {
+    "baselineContextTokens": 660,
+    "expectedSourceTypes": [
+      "user_confirmation"
+    ],
+    "expectedText": [
+      "migrations",
+      "before"
+    ],
+    "expectedTopics": [
+      "procedure.database.migrations"
+    ],
+    "forbiddenMemoryIds": [
+      "mem-procedure-unapproved"
+    ],
+    "forbiddenText": [
+      "after starting"
+    ],
+    "memoryOffOutput": "The deployment ordering is not supplied.",
+    "memoryOnOutput": "Run database migrations before starting the API or worker.",
+    "searchLatencyMs": 68,
+    "task": "Describe the startup order for this deployment."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4400,
+  "snapshotRevision": 5,
+  "tenant": {
+    "projectId": "eval-project-procedure",
+    "userId": "eval-user-procedure"
+  },
+  "workflowNodeOrder": [
+    "confirm-procedure",
+    "plan-deployment"
+  ]
+}

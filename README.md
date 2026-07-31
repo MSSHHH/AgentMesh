@@ -138,9 +138,12 @@ ShrimpCrab 是一个面向复杂知识工作的多 Agent 协作平台，统一�
 
 ### 环境要求
 
-- Node.js 22+
+- Node.js 24.18.0（推荐；仓库提供 `.nvmrc`，可执行 `nvm use`）
 - npm
 - macOS / Linux / Windows / WSL
+
+> OpenClaw CLI 对 Node.js 小版本有额外要求。使用低于 24.15.0 的 Node.js 24
+> 会导致 `openclaw --version` 和 Agent 任务启动失败。
 
 ### 启动后端
 

@@ -1,0 +1,14 @@
+{
+  "additive-error-metadata": {
+    "owner": "backend-platform",
+    "rationale": "Existing clients consume message; code, correlationId, and validation details are additive diagnostics and contain no resource data.",
+    "decision": "permanent",
+    "test": "backend-python/scripts/verify_live_http_contract.py"
+  },
+  "upload/template": {
+    "owner": "backend-platform",
+    "rationale": "The explanatory copy now describes immutable object-backed workspace snapshots instead of legacy server-local directories; fields and behavior are unchanged.",
+    "decision": "permanent",
+    "test": "backend-python/scripts/verify_live_http_contract.py"
+  }
+}

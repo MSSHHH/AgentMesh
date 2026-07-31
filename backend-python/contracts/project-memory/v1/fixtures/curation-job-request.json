@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "1.0",
+  "userId": "user_contract",
+  "projectId": "project_contract",
+  "executionId": "wf_contract",
+  "executionStatus": "succeeded",
+  "workflowCompletedAt": "2026-07-26T10:05:00Z",
+  "curatorVersion": "curator-v1",
+  "totalContentSizeBytes": 1024,
+  "sources": [
+    {
+      "sourceId": "source_doc_1",
+      "sourceType": "project_document",
+      "logicalPath": "docs/architecture.md",
+      "contentHash": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "contentSizeBytes": 1024,
+      "authorityRank": 80,
+      "observedAt": "2026-07-26T10:00:00Z"
+    }
+  ]
+}

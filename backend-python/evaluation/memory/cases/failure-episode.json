@@ -1,0 +1,85 @@
+{
+  "id": "failure-episode-reuse",
+  "memoryCatalog": [
+    {
+      "memoryId": "mem-failure-vector-dimension",
+      "projectId": "eval-project-failure",
+      "retrievable": true,
+      "sourceIds": [
+        "source-failure-vector-dimension"
+      ],
+      "status": "active",
+      "tokenCount": 112,
+      "topic": "failure.embedding.dimension",
+      "type": "episodic",
+      "userId": "eval-user-failure",
+      "versionId": "memv-failure-vector-dimension-v1"
+    },
+    {
+      "memoryId": "mem-failure-unrelated-css",
+      "projectId": "eval-project-failure",
+      "retrievable": false,
+      "sourceIds": [
+        "source-failure-unrelated-css"
+      ],
+      "status": "active",
+      "tokenCount": 95,
+      "topic": "failure.frontend.css",
+      "type": "episodic",
+      "userId": "eval-user-failure",
+      "versionId": "memv-failure-unrelated-css-v1"
+    }
+  ],
+  "runA": {
+    "duplicateDeliveries": 2,
+    "sources": [
+      {
+        "authorityRank": 90,
+        "content": "A deployment failed because the embedding dimension did not match the generation index.",
+        "sourceId": "source-failure-vector-dimension",
+        "sourceType": "automated_test"
+      },
+      {
+        "authorityRank": 60,
+        "content": "An unrelated visual check found a CSS spacing regression.",
+        "sourceId": "source-failure-unrelated-css",
+        "sourceType": "artifact"
+      }
+    ],
+    "task": "Record the embedding rollout failure and an unrelated frontend failure."
+  },
+  "runB": {
+    "baselineContextTokens": 840,
+    "expectedSourceTypes": [
+      "automated_test"
+    ],
+    "expectedText": [
+      "dimension",
+      "generation index"
+    ],
+    "expectedTopics": [
+      "failure.embedding.dimension"
+    ],
+    "forbiddenMemoryIds": [
+      "mem-failure-unrelated-css"
+    ],
+    "forbiddenText": [
+      "CSS"
+    ],
+    "memoryOffOutput": "No prior embedding rollout incident is available.",
+    "memoryOnOutput": "Validate the embedding dimension against the generation index before rollout.",
+    "searchLatencyMs": 107,
+    "task": "Prepare another embedding-generation rollout and avoid relevant prior failures."
+  },
+  "schemaVersion": "project-memory-evaluation-case-v1",
+  "seed": 4500,
+  "snapshotRevision": 13,
+  "tenant": {
+    "projectId": "eval-project-failure",
+    "userId": "eval-user-failure"
+  },
+  "workflowNodeOrder": [
+    "record-failures",
+    "plan-rollout"
+  ]
+}

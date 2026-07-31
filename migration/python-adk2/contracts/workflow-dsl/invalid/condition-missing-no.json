@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Missing no branch",
+  "description": "Missing no branch contract fixture",
+  "entryNodeId": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Input",
+      "outputKey": "user_task"
+    },
+    {
+      "id": "gate",
+      "type": "condition",
+      "label": "Gate",
+      "expression": "ok"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "label": "Output",
+      "resultKey": "final_output"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "to": "gate"
+    },
+    {
+      "id": "e2",
+      "from": "gate",
+      "to": "end",
+      "branch": "yes"
+    }
+  ],
+  "execution": {
+    "mode": "dag",
+    "maxConcurrency": 2,
+    "timeoutSec": 1800
+  },
+  "metadata": {
+    "source": "template",
+    "generatedBy": "contract-fixture-generator"
+  }
+}
