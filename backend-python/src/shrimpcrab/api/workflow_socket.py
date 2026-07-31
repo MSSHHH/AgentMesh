@@ -87,7 +87,12 @@ def create_workflow_socket_router(
                     reason="Workflow not found or unauthorized",
                 )
                 return
-        await websocket.accept()
+        try:
+            await websocket.accept()
+        except RuntimeError:
+            # The client aborted the handshake (e.g. dev StrictMode double
+            # mount closes the first socket before the server accepts).
+            return
         await websocket.send_json(
             {
                 "type": "connected",
