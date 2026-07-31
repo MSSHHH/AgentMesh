@@ -1,0 +1,96 @@
+"""Regression tests for bugs found by /qa on 2026-08-01.
+
+Report: .gstack/qa-reports/qa-report-localhost-2026-08-01.md
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+
+from shrimpcrab.api.errors import install_error_handlers
+from shrimpcrab.api.project_routes import _build_project_file_tree
+from shrimpcrab.api.social_routes import (
+    CreateCommentRequest,
+    CreatePostRequest,
+)
+
+
+class _FakeEntry:
+    def __init__(self, path: str, size: int = 0) -> None:
+        self.path = path
+        self.size = size
+
+
+def test_project_file_tree_returns_root_with_nested_children() -> None:
+    entries = [
+        _FakeEntry("docs/design.md", 12),
+        _FakeEntry("docs/notes.md", 3),
+        _FakeEntry("README.md", 7),
+    ]
+    tree = _build_project_file_tree(entries, project_id="p1")
+
+    assert tree["projectId"] == "p1"
+    assert tree["totalEntries"] == 3
+    root = tree["root"]
+    assert root["name"] == ""
+    assert root["isDirectory"] is True
+    children = {node["name"]: node for node in root["children"]}
+    assert set(children) == {"docs", "README.md"}
+    assert children["README.md"]["isDirectory"] is False
+    assert children["README.md"]["size"] == 7
+    docs = children["docs"]
+    doc_files = {node["name"]: node for node in docs["children"]}
+    assert set(doc_files) == {"design.md", "notes.md"}
+
+
+def test_project_file_tree_ignores_runtime_directories() -> None:
+    entries = [
+        _FakeEntry("node_modules/pkg/index.js"),
+        _FakeEntry(".openclaw/state.json"),
+        _FakeEntry(".git/config"),
+        _FakeEntry("src/main.ts"),
+    ]
+    tree = _build_project_file_tree(entries, project_id="p1")
+    root_children = {
+        node["name"] for node in tree["root"]["children"]
+    }
+    assert root_children == {"src"}
+
+
+def test_project_file_tree_subtree_prefix() -> None:
+    entries = [
+        _FakeEntry("docs/design.md"),
+        _FakeEntry("docs/deep/plan.md"),
+        _FakeEntry("src/main.ts"),
+    ]
+    tree = _build_project_file_tree(entries, project_id="p1", prefix="docs")
+    assert tree["totalEntries"] == 2
+    assert tree["root"]["name"] == "docs"
+    names = {node["name"] for node in tree["root"]["children"]}
+    assert names == {"design.md", "deep"}
+
+
+def test_social_post_and_comment_default_to_user_author() -> None:
+    # Regression: default author_type was "agent" while author_id falls back to
+    # the authenticated user, which made every default post 403 "冒用身份".
+    assert CreatePostRequest(content="x", author_id=None).author_type == "user"
+    assert CreateCommentRequest(content="x", author_id=None).author_type == "user"
+
+
+def test_integrity_error_maps_to_409_conflict() -> None:
+    app = FastAPI()
+    install_error_handlers(app)
+
+    @app.get("/boom")
+    async def boom() -> None:
+        raise IntegrityError("insert", {}, Exception("duplicate"))
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        response = client.get("/boom")
+    assert response.status_code == 409
+    assert response.json()["code"] == "conflict"
