@@ -217,6 +217,53 @@ def test_deepseek_provider_exports_provider_specific_key_env(tmp_path: Path) -> 
 
 
 @pytest.mark.unit
+def test_opencode_uses_provider_prefixed_model_for_deepseek(tmp_path: Path) -> None:
+    invocation = build_invocation(
+        platform=AgentPlatform.OPENCODE,
+        invocation_id="oc-deepseek",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="use deepseek",
+        provider=ProviderRuntime(
+            api_key="deepseek-secret",
+            base_url="https://api.deepseek.com",
+            model="deepseek-v4-pro",
+        ),
+    )
+    assert "-m" in invocation.argv
+    assert "deepseek/deepseek-v4-pro" in invocation.argv
+    assert "openai/deepseek-v4-pro" not in invocation.argv
+
+
+@pytest.mark.unit
+def test_openclaw_runs_local_with_materialized_proxy_config(tmp_path: Path) -> None:
+    invocation = build_invocation(
+        platform=AgentPlatform.OPENCLAW,
+        invocation_id="oc-local",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="use deepseek",
+        provider=ProviderRuntime(
+            api_key="deepseek-secret",
+            base_url="https://api.deepseek.com",
+            model="deepseek-v4-pro",
+        ),
+    )
+    assert "--local" in invocation.argv
+    assert "openclaw_proxy/deepseek-v4-pro" in invocation.argv
+    env = dict(invocation.environment)
+    assert "OPENCLAW_CONFIG_PATH" in env
+    config_path = Path(env["OPENCLAW_CONFIG_PATH"])
+    assert config_path.exists()
+    # Regression: relative workspace/config paths break openclaw --local
+    # because the CLI resolves them against its own cwd (the workspace).
+    assert invocation.cwd.is_absolute()
+    assert config_path.is_absolute()
+    assert "OPENAI_API_KEY" in env
+    assert env["OPENAI_API_KEY"] == "deepseek-secret"
+
+
+@pytest.mark.unit
 def test_openclaw_session_identity_is_stable_and_platform_independent() -> None:
     assert stable_session_id("agent", "session") == stable_session_id("agent", "session")
     assert stable_session_id("agent", "session").startswith("agent-")

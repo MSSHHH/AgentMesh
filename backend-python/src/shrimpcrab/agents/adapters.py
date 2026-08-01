@@ -39,8 +39,24 @@ def build_invocation(
     provider: ProviderRuntime | None = None,
     limits: InvocationLimits | None = None,
 ) -> InvocationSpec:
+    # Resolve the workspace eagerly so subprocess cwd, the materialized
+    # openclaw config, and the generated config's workspace field are all
+    # absolute; openclaw resolves relative OPENCLAW_CONFIG_PATH values against
+    # its own cwd (the workspace) and silently ignores them otherwise.
+    workspace = Path(workspace).resolve()
     executable, argv = _command(platform, workspace, message, provider)
     environment = _provider_environment(platform, workspace, provider)
+    if platform is AgentPlatform.OPENCLAW and provider is not None:
+        # The openclaw embedded agent (--local) resolves custom models through
+        # a merged config file; materialize one from the configured provider.
+        from shrimpcrab.agents.materialization import materialize_openclaw_config
+
+        config_path = materialize_openclaw_config(
+            workspace=workspace,
+            invocation_id=invocation_id,
+            provider=provider,
+        )
+        environment["OPENCLAW_CONFIG_PATH"] = str(config_path)
     return InvocationSpec(
         invocation_id=invocation_id,
         executable=executable,
@@ -93,7 +109,7 @@ def _command(
     if platform is AgentPlatform.OPENCODE:
         args = ["run", message]
         if model:
-            args.extend(["-m", f"openai/{model}"])
+            args.extend(["-m", f"{_provider_prefix(provider)}/{model}"])
         return _executable(platform), args
     if platform is AgentPlatform.HERMES:
         args = ["-z", message]
@@ -101,13 +117,17 @@ def _command(
             args.extend(["-m", model])
         return _executable(platform), args
     if platform is AgentPlatform.OPENCLAW:
-        return _executable(platform), [
+        args = [
             "agent",
             "--session-id",
             stable_session_id("workflow", "default"),
-            "--message",
-            message,
         ]
+        if model:
+            args.extend(["--model", f"openclaw_proxy/{model}"])
+        args.extend(["--message", message])
+        if provider is not None:
+            args.append("--local")
+        return _executable(platform), args
     return _executable(platform), [
         "-m",
         "shrimpcrab.agents.coze_bridge",
@@ -162,6 +182,9 @@ def _provider_environment(
     if "deepseek" in endpoint or "deepseek" in model:
         env["DEEPSEEK_API_KEY"] = provider.api_key
     if platform is AgentPlatform.OPENCLAW:
+        # The materialized openclaw_proxy provider reads its key from
+        # OPENAI_API_KEY even when pointed at an OpenAI-compatible relay.
+        env["OPENAI_API_KEY"] = provider.api_key
         state_dir = provider.state_dir or workspace / ".openclaw"
         env.update(
             {
@@ -172,3 +195,11 @@ def _provider_environment(
             }
         )
     return env
+
+
+def _provider_prefix(provider: ProviderRuntime | None) -> str:
+    endpoint = (provider.base_url or "").lower() if provider else ""
+    model = (provider.model or "").lower() if provider else ""
+    if "deepseek" in endpoint or "deepseek" in model:
+        return "deepseek"
+    return "openai"

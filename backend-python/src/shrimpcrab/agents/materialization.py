@@ -40,7 +40,12 @@ def materialize_openclaw_config(
                         "provider": "default",
                         "id": "OPENAI_API_KEY",
                     },
-                    "models": [{"id": provider.model or "default"}],
+                    "models": [
+                        {
+                            "id": provider.model or "default",
+                            "name": provider.model or "default",
+                        }
+                    ],
                 }
             },
         },
