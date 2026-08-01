@@ -236,6 +236,27 @@ def test_opencode_uses_provider_prefixed_model_for_deepseek(tmp_path: Path) -> N
 
 
 @pytest.mark.unit
+def test_opencode_message_leading_dash_is_escaped(tmp_path: Path) -> None:
+    # Regression: upstream workflow output may begin with "---", which the
+    # opencode CLI parsed as an option, dropping the positional message.
+    invocation = build_invocation(
+        platform=AgentPlatform.OPENCODE,
+        invocation_id="oc-dash",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="---\n图书管理系统已完成",
+        provider=ProviderRuntime(
+            api_key="deepseek-secret",
+            base_url="https://api.deepseek.com",
+            model="deepseek-v4-pro",
+        ),
+    )
+    message_arg = invocation.argv[1]
+    assert message_arg.startswith("\n---")
+    assert "图书管理系统已完成" in message_arg
+
+
+@pytest.mark.unit
 def test_openclaw_runs_local_with_materialized_proxy_config(tmp_path: Path) -> None:
     invocation = build_invocation(
         platform=AgentPlatform.OPENCLAW,

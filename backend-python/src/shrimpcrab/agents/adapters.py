@@ -107,6 +107,10 @@ def _command(
         args.append(message)
         return _executable(platform), args
     if platform is AgentPlatform.OPENCODE:
+        if message.startswith("-"):
+            # opencode's CLI parses a leading dash as an option and then
+            # rejects the run as missing its positional message.
+            message = f"\n{message}"
         args = ["run", message]
         if model:
             args.extend(["-m", f"{_provider_prefix(provider)}/{model}"])
