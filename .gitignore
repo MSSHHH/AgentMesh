@@ -26,6 +26,7 @@ output/
 
 # Backend runtime data
 backend/data/
+backend-python/data/
 
 # Debug
 npm-debug.log*
