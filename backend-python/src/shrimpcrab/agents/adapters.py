@@ -122,6 +122,10 @@ def _command(
             "--session-id",
             stable_session_id("workflow", "default"),
         ]
+        if provider is not None:
+            # Emit machine-readable JSON so diagnostics (tool policy, transport
+            # logs) stay out of the node result text.
+            args.append("--json")
         if model:
             args.extend(["--model", f"openclaw_proxy/{model}"])
         args.extend(["--message", message])

@@ -250,6 +250,7 @@ def test_openclaw_runs_local_with_materialized_proxy_config(tmp_path: Path) -> N
         ),
     )
     assert "--local" in invocation.argv
+    assert "--json" in invocation.argv
     assert "openclaw_proxy/deepseek-v4-pro" in invocation.argv
     env = dict(invocation.environment)
     assert "OPENCLAW_CONFIG_PATH" in env

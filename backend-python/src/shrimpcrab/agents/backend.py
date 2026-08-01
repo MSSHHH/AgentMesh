@@ -1,6 +1,7 @@
 """Database-backed production Agent backend using the common process harness."""
 
 import hashlib
+import json
 import uuid
 from pathlib import Path
 from time import monotonic
@@ -138,6 +139,7 @@ class ProcessAgentBackend:
         if result.classification is not InvocationExitClass.SUCCEEDED:
             detail = result.stderr or result.classification.value
             raise RuntimeError(f"Agent invocation failed: {detail[:1000]}")
+        result_text = _agent_output_text(result.stdout, platform)
         references = (
             [
                 ArtifactReference(
@@ -151,7 +153,7 @@ class ProcessAgentBackend:
             else []
         )
         return NodeResultEnvelope(
-            text=result.stdout.strip() or result.stderr.strip(),
+            text=result_text,
             artifact_references=references,
             metrics=NodeMetrics(duration_ms=int((monotonic() - started) * 1000)),
             diagnostics={
@@ -211,6 +213,26 @@ def _input_text(value: object) -> str:
         suffix = f"\n\n{memory}" if isinstance(memory, str) and memory else ""
         return f"{value['text']}{suffix}"
     return str(value)
+
+
+def _agent_output_text(stdout: str, platform: AgentPlatform) -> str:
+    """Extract the agent reply from structured CLI output when available."""
+
+    if platform is AgentPlatform.OPENCLAW:
+        try:
+            document = json.loads(stdout)
+        except (ValueError, TypeError):
+            document = None
+        if isinstance(document, dict):
+            payloads = document.get("payloads") or []
+            texts = [
+                str(payload["text"])
+                for payload in payloads
+                if isinstance(payload, dict) and payload.get("text")
+            ]
+            if texts:
+                return "\n".join(texts).strip()
+    return stdout.strip() or ""
 
 
 def _cipher(settings: EncryptionSettings) -> EnvelopeCipher:
