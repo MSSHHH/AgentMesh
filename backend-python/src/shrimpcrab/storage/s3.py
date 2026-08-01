@@ -21,6 +21,16 @@ from shrimpcrab.storage.contracts import (
 from shrimpcrab.storage.identity import authorize, issue_identity
 
 
+def _metadata(raw: dict[str, str], key: str) -> str | None:
+    """Read S3 object metadata case-insensitively (MinIO may normalize keys)."""
+
+    lowered = key.lower()
+    for name, value in raw.items():
+        if str(name).lower() == lowered:
+            return value
+    return None
+
+
 class S3Client(Protocol):
     def put_object(self, **kwargs: Any) -> dict[str, Any]: ...
     def get_object(self, **kwargs: Any) -> dict[str, Any]: ...
@@ -157,19 +167,19 @@ class S3Store:
                 raise ObjectNotFoundError("object does not exist") from error
             raise
         raw = response.get("Metadata", {})
-        if raw.get("tenant-id") != principal.user_id:
+        if _metadata(raw, "tenant-id") != principal.user_id:
             raise ObjectNotFoundError("object does not exist")
-        created_at = raw.get("created-at")
+        created_at = _metadata(raw, "created-at")
         if not created_at:
             modified = response.get("LastModified", datetime.now(UTC))
             created_at = modified.isoformat()
         return ObjectMetadata(
             identity=identity,
             size=int(response["ContentLength"]),
-            sha256=str(raw["sha256"]),
+            sha256=str(_metadata(raw, "sha256") or ""),
             content_type=str(response.get("ContentType", "application/octet-stream")),
             created_at=datetime.fromisoformat(created_at),
-            tombstoned=raw.get("tombstoned") == "true",
+            tombstoned=_metadata(raw, "tombstoned") == "true",
         )
 
     async def tombstone(

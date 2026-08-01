@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from datetime import UTC, datetime
+from pathlib import Path
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import replace
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from shrimpcrab.memory.gateway import (
     MemoryGateway,
@@ -17,6 +20,7 @@ from shrimpcrab.memory.gateway import (
     curation_request_from_outcome,
 )
 from shrimpcrab.persistence.database import Database
+from shrimpcrab.persistence.control_plane import Project
 from shrimpcrab.persistence.workflow_models import WorkflowDefinitionSnapshot
 from shrimpcrab.principal import Principal
 from shrimpcrab.workflow.adapters.google_adk import GoogleAdkRuntimeAdapter
@@ -30,10 +34,25 @@ from shrimpcrab.workflow.runtime import (
     ExecutionStatus,
     WorkflowRuntimeRepository,
 )
+from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
+from shrimpcrab.storage.paths import normalize_logical_path
+from shrimpcrab.storage.snapshots import SnapshotStore
 
 
 class WorkflowCancelledError(RuntimeError):
     """Raised when a workflow execution is cancelled while running."""
+
+
+_WORKSPACE_IGNORED_DIRS = frozenset(
+    {".git", ".hg", ".svn", ".next", ".openclaw", "build", "dist", "node_modules"}
+)
+
+_WORKSPACE_INSTRUCTION = (
+    "【执行要求】你工作在一个隔离的 Agent 工作区。任何需要交付、保存或"
+    "作为产物的文件（源码、文档、脚本等）都必须写入你的当前工作目录"
+    "（执行 pwd 即可确认），使用相对路径。禁止写入 /tmp、家目录或任何"
+    "绝对路径；也不要 cd 到其他目录后写文件。写完请列出相对路径。"
+)
 
 
 class AgentBackend(Protocol):
@@ -88,6 +107,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         workflow_task: str = "",
         memory_gateway: MemoryGateway | None = None,
         cancellation: asyncio.Event | None = None,
+        run_workspaces: list[Path] | None = None,
     ) -> None:
         self.database = database
         self.principal = principal
@@ -98,6 +118,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         self.workflow_task = workflow_task
         self.memory_gateway = memory_gateway
         self.cancellation = cancellation
+        self.run_workspaces = run_workspaces
 
     async def execute(self, invocation: NodeInvocation) -> NodeResultEnvelope:
         if self.cancellation is not None and self.cancellation.is_set():
@@ -164,9 +185,25 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         try:
             if self.cancellation is not None and self.cancellation.is_set():
                 raise WorkflowCancelledError("workflow cancelled before agent invocation")
+            base_text = _input_text(effective_invocation.input_value)
+            original = effective_invocation.input_value
+            next_input: dict[str, Any] = (
+                dict(original)
+                if isinstance(original, dict)
+                else {"text": base_text}
+            )
+            next_input["text"] = f"{base_text}\n\n{_WORKSPACE_INSTRUCTION}"
+            effective_invocation = replace(
+                effective_invocation,
+                input_value=next_input,
+            )
             result = await self.backend.invoke(
                 effective_invocation, cancellation=self.cancellation
             )
+            if self.run_workspaces is not None:
+                workspace_path = result.diagnostics.get("workspacePath")
+                if isinstance(workspace_path, str) and workspace_path:
+                    self.run_workspaces.append(Path(workspace_path))
         except Exception as exc:
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).mark_attempt_orphaned(
@@ -202,11 +239,13 @@ class WorkflowExecutionService:
         agent_backend: AgentBackend | None = None,
         adapter_factory: Callable[[], GoogleAdkRuntimeAdapter] = GoogleAdkRuntimeAdapter,
         memory_gateway: MemoryGateway | None = None,
+        artifacts: ArtifactStore | None = None,
     ) -> None:
         self.database = database
         self.agent_backend = agent_backend or FixtureAgentBackend()
         self.adapter_factory = adapter_factory
         self.memory_gateway = memory_gateway
+        self.artifacts = artifacts
 
     async def execute(
         self,
@@ -260,6 +299,7 @@ class WorkflowExecutionService:
                     return
 
         cancel_poller = asyncio.create_task(poll_cancellation())
+        run_workspaces: list[Path] = []
         compiler = WorkflowCompiler(
             DurableAgentNodeExecutor(
                 self.database,
@@ -271,6 +311,7 @@ class WorkflowExecutionService:
                 workflow_task=_input_text(input_value),
                 memory_gateway=self.memory_gateway,
                 cancellation=cancellation,
+                run_workspaces=run_workspaces,
             ),
             semantic_router=FixtureSemanticRouter(),
         )
@@ -324,6 +365,14 @@ class WorkflowExecutionService:
                     status=ExecutionStatus.SUCCEEDED,
                     result=terminal_result,
                 )
+            if (
+                self.artifacts is not None
+                and project_id is not None
+                and run_workspaces
+            ):
+                await self._commit_run_workspaces(
+                    principal, project_id, run_workspaces
+                )
             if self.memory_gateway is not None and project_id is not None:
                 await self.memory_gateway.enqueue(
                     principal,
@@ -357,6 +406,67 @@ class WorkflowExecutionService:
             cancel_poller.cancel()
             with suppress(asyncio.CancelledError):
                 await cancel_poller
+
+    async def _commit_run_workspaces(
+        self,
+        principal: Principal,
+        project_id: str,
+        run_workspaces: list[Path],
+    ) -> None:
+        """Merge files created by agents into the project workspace snapshot."""
+
+        snapshots = SnapshotStore(self.artifacts)  # type: ignore[arg-type]
+        async with self.database.session() as session:
+            project = await session.scalar(
+                select(Project).where(
+                    Project.id == project_id,
+                    Project.user_id == principal.user_id,
+                )
+            )
+            if project is None:
+                return
+            if project.workspace_snapshot_id is None:
+                project.workspace_snapshot_id = await snapshots.create_snapshot(
+                    principal, {}
+                )
+            manifest = await snapshots.get_manifest(
+                principal, project.workspace_snapshot_id
+            )
+            entries: dict[str, bytes] = {}
+            for entry in manifest.entries:
+                stored = await self.artifacts.get(  # type: ignore[union-attr]
+                    principal,
+                    ObjectIdentity(
+                        principal.user_id,
+                        "workspace-blob",
+                        entry.object_id,
+                        1,
+                    ),
+                )
+                entries[entry.path] = stored.content
+            for workspace in run_workspaces:
+                if not workspace.is_dir():
+                    continue
+                for candidate in sorted(workspace.rglob("*")):
+                    if not candidate.is_file():
+                        continue
+                    relative = candidate.relative_to(workspace).as_posix()
+                    parts = relative.split("/")
+                    if any(part in _WORKSPACE_IGNORED_DIRS for part in parts[:-1]):
+                        continue
+                    if relative == ".openclaw-project.json" or relative.startswith(
+                        ".openclaw/"
+                    ):
+                        continue
+                    entries[normalize_logical_path(relative)] = candidate.read_bytes()
+            if entries:
+                project.workspace_snapshot_id = await snapshots.create_snapshot(
+                    principal,
+                    entries,
+                    parent_snapshot_id=project.workspace_snapshot_id,
+                )
+                project.updated_at = datetime.now(UTC)
+                await session.flush()
 
 
 def _terminal_result(value: Any) -> dict[str, Any]:

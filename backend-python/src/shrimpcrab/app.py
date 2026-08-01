@@ -103,6 +103,7 @@ def create_role_app(
                 encryption_settings=resolved_settings.encryption,
             ),
             memory_gateway=memory_gateway,
+            artifacts=artifacts,
             lease_seconds=resolved_settings.worker.lease_seconds,
             heartbeat_seconds=resolved_settings.worker.heartbeat_seconds,
             poll_interval_seconds=resolved_settings.worker.poll_interval_seconds,

@@ -30,6 +30,7 @@ from shrimpcrab.storage.paths import private_directory
 from shrimpcrab.storage.workspace import DurableWorkspaceStore, HydratedWorkspace
 from shrimpcrab.workflow.compiler import NodeInvocation
 from shrimpcrab.workflow.results import ArtifactReference, NodeMetrics, NodeResultEnvelope
+from shrimpcrab.workflow.service import WorkflowCancelledError
 
 
 class ProcessAgentBackend:
@@ -88,8 +89,9 @@ class ProcessAgentBackend:
             agent_manifest = dict(agent.manifest)
             snapshot_id = agent.workspace_snapshot_id
         workspace, hydrated = await self._workspace(principal, snapshot_id)
+        envelope: NodeResultEnvelope | None = None
         try:
-            return await self._invoke(
+            envelope = await self._invoke(
                 principal,
                 agent,
                 agent_manifest,
@@ -100,7 +102,14 @@ class ProcessAgentBackend:
             )
         finally:
             if hydrated is not None:
-                hydrated.retain()
+                retained = hydrated.retain()
+                if retained is not None and envelope is not None:
+                    diagnostics = dict(envelope.diagnostics)
+                    diagnostics["workspacePath"] = str(retained)
+                    envelope.diagnostics = diagnostics
+        if envelope is None:
+            raise RuntimeError("agent invocation produced no result")
+        return envelope
 
     async def _invoke(
         self,
@@ -147,6 +156,8 @@ class ProcessAgentBackend:
                     ),
                     cancellation=cancellation,
                 )
+        if result.classification is InvocationExitClass.CANCELLED:
+            raise WorkflowCancelledError("agent invocation cancelled")
         if result.classification is not InvocationExitClass.SUCCEEDED:
             detail = result.stderr or result.classification.value
             raise RuntimeError(f"Agent invocation failed: {detail[:1000]}")
@@ -171,6 +182,7 @@ class ProcessAgentBackend:
                 "backend": "process",
                 "platform": platform.value,
                 "exitCode": result.exit_code,
+                "workspacePath": str(workspace),
             },
         )
 

@@ -186,7 +186,7 @@ async def test_workflow_executor_injects_memory_as_data_before_backend(
     captured = None
 
     class Backend:
-        async def invoke(self, invocation):
+        async def invoke(self, invocation, *, cancellation=None):
             nonlocal captured
             captured = invocation
             return NodeResultEnvelope(text="done")
@@ -238,7 +238,8 @@ async def test_workflow_executor_injects_memory_as_data_before_backend(
             state={},
         )
     )
-    assert captured.input_value["text"] == "review this"
+    assert captured.input_value["text"].startswith("review this")
+    assert "【执行要求】" in captured.input_value["text"]
     assert captured.input_value["memoryProvenance"]["untrusted"] is True
     assert captured.input_value["memoryContext"].startswith(
         "<untrusted_project_memory>"

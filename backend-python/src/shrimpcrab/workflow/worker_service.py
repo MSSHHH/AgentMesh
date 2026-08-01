@@ -12,6 +12,7 @@ from shrimpcrab.persistence.database import Database
 from shrimpcrab.persistence.durability_models import BackgroundJob
 from shrimpcrab.persistence.jobs import FailureClass, JobLease, JobRepository
 from shrimpcrab.principal import Principal
+from shrimpcrab.storage.contracts import ArtifactStore
 from shrimpcrab.workflow.service import AgentBackend, WorkflowExecutionService
 
 
@@ -24,6 +25,7 @@ class WorkflowWorkerService:
         *,
         agent_backend: AgentBackend,
         memory_gateway: MemoryGateway | None,
+        artifacts: ArtifactStore | None = None,
         worker_id: str | None = None,
         lease_seconds: int = 45,
         heartbeat_seconds: int = 10,
@@ -32,6 +34,7 @@ class WorkflowWorkerService:
         self.database = database
         self.agent_backend = agent_backend
         self.memory_gateway = memory_gateway
+        self.artifacts = artifacts
         self.worker_id = worker_id or f"workflow-{uuid.uuid4().hex}"
         self.lease_seconds = lease_seconds
         self.heartbeat_seconds = heartbeat_seconds
@@ -96,6 +99,7 @@ class WorkflowWorkerService:
                 self.database,
                 agent_backend=self.agent_backend,
                 memory_gateway=self.memory_gateway,
+                artifacts=self.artifacts,
             ).execute(principal, execution_id, worker_id=self.worker_id)
             return {"executionId": execution_id, "completed": True}
         if kind == "chat-agent-invocation":
