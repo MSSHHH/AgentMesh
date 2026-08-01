@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -37,6 +38,8 @@ from shrimpcrab.workflow.runtime import (
 from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
 from shrimpcrab.storage.paths import normalize_logical_path
 from shrimpcrab.storage.snapshots import SnapshotStore
+
+logger = logging.getLogger(__name__)
 
 
 class WorkflowCancelledError(RuntimeError):
@@ -370,19 +373,39 @@ class WorkflowExecutionService:
                 and project_id is not None
                 and run_workspaces
             ):
-                await self._commit_run_workspaces(
-                    principal, project_id, run_workspaces
-                )
-            if self.memory_gateway is not None and project_id is not None:
-                await self.memory_gateway.enqueue(
-                    principal,
-                    curation_request_from_outcome(
-                        principal,
-                        project_id=project_id,
+                try:
+                    await asyncio.wait_for(
+                        self._commit_run_workspaces(
+                            principal, project_id, run_workspaces
+                        ),
+                        timeout=60,
+                    )
+                except Exception as error:  # noqa: BLE001 - bookkeeping must not block
+                    logger.warning(
+                        "workspace commit failed after success",
                         execution_id=execution_id,
-                        content=canonical_outcome_text(terminal_result),
-                    ),
-                )
+                        error=type(error).__name__,
+                    )
+            if self.memory_gateway is not None and project_id is not None:
+                try:
+                    await asyncio.wait_for(
+                        self.memory_gateway.enqueue(
+                            principal,
+                            curation_request_from_outcome(
+                                principal,
+                                project_id=project_id,
+                                execution_id=execution_id,
+                                content=canonical_outcome_text(terminal_result),
+                            ),
+                        ),
+                        timeout=15,
+                    )
+                except Exception as error:  # noqa: BLE001 - bookkeeping must not block
+                    logger.warning(
+                        "memory curation enqueue failed after success",
+                        execution_id=execution_id,
+                        error=type(error).__name__,
+                    )
         except WorkflowCancelledError:
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).finish_execution(
