@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -127,9 +128,14 @@ class WorkflowCompiler:
 
         async def handle(node_input: Any, ctx: AdapterContext) -> NodeResult:
             if node.type == "start":
+                # The runtime passes the workflow's initial user message to the
+                # entry node as a Content object. ADK 2.5 does not propagate a
+                # Content object returned by a function node to downstream
+                # nodes (they receive None), so normalize it to plain text.
+                text = _message_text(node_input)
                 return NodeResult(
-                    output=node_input,
-                    state_delta={"workflow.input": node_input},
+                    output=text,
+                    state_delta={"workflow.input": text},
                 )
             if node.type == "end":
                 return NodeResult(
@@ -174,6 +180,7 @@ class WorkflowCompiler:
 
         return handle
 
+
     @staticmethod
     def _loop_guard(edge: IREdge, graph: IRGraph) -> Any:
         maximum = graph.max_iterations
@@ -190,6 +197,22 @@ class WorkflowCompiler:
             return NodeResult(output=node_input, state_delta={state_key: count})
 
         return guard
+
+
+def _message_text(value: Any) -> str:
+    """Extract plain text from an adapter message without importing ADK types."""
+
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and isinstance(value.get("text"), str):
+        return value["text"]
+    parts = getattr(value, "parts", None)
+    if isinstance(parts, (list, tuple)) and parts:
+        first = parts[0]
+        text = getattr(first, "text", None)
+        if isinstance(text, str) and text:
+            return text
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
 def _structured_route(value: Any) -> str | None:

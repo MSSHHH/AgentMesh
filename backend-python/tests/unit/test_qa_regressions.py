@@ -12,6 +12,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
+from shrimpcrab.workflow.adapters.google_adk import GoogleAdkRuntimeAdapter
+from shrimpcrab.workflow.compiler import NodeInvocation, WorkflowCompiler
+from shrimpcrab.workflow.results import NodeMetrics, NodeResultEnvelope
 from shrimpcrab.api.errors import install_error_handlers
 from shrimpcrab.api.architecture_routes import (
     TeamMemberInput,
@@ -180,3 +183,60 @@ def test_team_update_accepts_full_architecture_object() -> None:
     assert updated.members is not None
     assert len(updated.members) == 2
     assert updated.members[0].id == "468fed6c6f2647a684cf9934d103a687"
+
+
+class _RecordingExecutor:
+    def __init__(self) -> None:
+        self.invocations: list[NodeInvocation] = []
+
+    async def execute(self, invocation: NodeInvocation) -> NodeResultEnvelope:
+        self.invocations.append(invocation)
+        return NodeResultEnvelope(
+            text="ok",
+            artifact_references=[],
+            metrics=NodeMetrics(duration_ms=1),
+        )
+
+
+@pytest.mark.asyncio
+async def test_workflow_task_reaches_first_agent_node() -> None:
+    # Regression: the entry node returned the adapter's Content object and
+    # ADK 2.5 did not propagate it downstream (the first agent received None,
+    # so agents answered with a bootstrap greeting instead of the task).
+    dsl = {
+        "schemaVersion": "1.0",
+        "name": "task-delivery",
+        "description": "",
+        "entryNodeId": "start",
+        "nodes": [
+            {"id": "start", "type": "start", "label": "开始"},
+            {
+                "id": "agent1",
+                "type": "agent",
+                "label": "写手",
+                "agentInstanceId": "a1",
+                "inputTemplate": "协作身份：执行者\n\n{{upstream_outputs}}",
+            },
+            {"id": "end", "type": "end", "label": "结束"},
+        ],
+        "edges": [
+            {"id": "e1", "from": "start", "to": "agent1"},
+            {"id": "e2", "from": "agent1", "to": "end"},
+        ],
+        "execution": {"mode": "dag", "maxConcurrency": 1, "timeoutSec": 60},
+    }
+    executor = _RecordingExecutor()
+    compiler = WorkflowCompiler(executor)
+    adapter = GoogleAdkRuntimeAdapter()
+    workflow = adapter.compile(compiler.compile(compiler.parse(dsl)))
+    async for _ in (
+        adapter.run(
+            workflow,
+            user_id="owner",
+            session_id="task-delivery",
+            input_value="帮我实现一个图书管理系统",
+        )
+    ):
+        pass
+    assert executor.invocations
+    assert executor.invocations[0].input_value == "帮我实现一个图书管理系统"
