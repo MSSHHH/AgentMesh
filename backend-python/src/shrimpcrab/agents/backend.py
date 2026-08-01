@@ -1,5 +1,6 @@
 """Database-backed production Agent backend using the common process harness."""
 
+import asyncio
 import hashlib
 import json
 import uuid
@@ -51,7 +52,12 @@ class ProcessAgentBackend:
         )
         self._harness = AgentProcessHarness(artifact_store=artifacts)
 
-    async def invoke(self, invocation: NodeInvocation) -> NodeResultEnvelope:
+    async def invoke(
+        self,
+        invocation: NodeInvocation,
+        *,
+        cancellation: asyncio.Event | None = None,
+    ) -> NodeResultEnvelope:
         agent_id = invocation.agent_instance_id
         if not agent_id:
             raise ValueError("Agent node is missing agentInstanceId")
@@ -90,6 +96,7 @@ class ProcessAgentBackend:
                 provider,
                 invocation,
                 workspace,
+                cancellation=cancellation,
             )
         finally:
             if hydrated is not None:
@@ -103,6 +110,8 @@ class ProcessAgentBackend:
         provider: Provider | None,
         invocation: NodeInvocation,
         workspace: Path,
+        *,
+        cancellation: asyncio.Event | None = None,
     ) -> NodeResultEnvelope:
         platform = _platform(manifest.get("platform"))
         config = manifest.get("config")
@@ -119,6 +128,7 @@ class ProcessAgentBackend:
                 invocation,
                 workspace,
                 provider_runtime=None,
+                cancellation=cancellation,
             )
         else:
             envelope = EncryptedEnvelope.from_bytes(provider.encrypted_api_key)
@@ -135,6 +145,7 @@ class ProcessAgentBackend:
                         base_url=provider.base_url,
                         model=model,
                     ),
+                    cancellation=cancellation,
                 )
         if result.classification is not InvocationExitClass.SUCCEEDED:
             detail = result.stderr or result.classification.value
@@ -171,6 +182,7 @@ class ProcessAgentBackend:
         workspace: Path,
         *,
         provider_runtime: ProviderRuntime | None,
+        cancellation: asyncio.Event | None = None,
     ) -> InvocationResult:
         spec = build_invocation(
             platform=platform,
@@ -185,7 +197,9 @@ class ProcessAgentBackend:
                 max_inline_output_bytes=self._settings.max_output_bytes,
             ),
         )
-        return await self._harness.invoke(principal, spec)
+        return await self._harness.invoke(
+            principal, spec, cancellation=cancellation
+        )
 
     async def _workspace(
         self, principal: Principal, snapshot_id: str | None

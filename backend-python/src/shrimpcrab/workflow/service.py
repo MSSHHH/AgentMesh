@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import replace
 from typing import Any, Literal, Protocol
 
@@ -30,14 +32,30 @@ from shrimpcrab.workflow.runtime import (
 )
 
 
+class WorkflowCancelledError(RuntimeError):
+    """Raised when a workflow execution is cancelled while running."""
+
+
 class AgentBackend(Protocol):
-    async def invoke(self, invocation: NodeInvocation) -> NodeResultEnvelope: ...
+    async def invoke(
+        self,
+        invocation: NodeInvocation,
+        *,
+        cancellation: asyncio.Event | None = None,
+    ) -> NodeResultEnvelope: ...
 
 
 class FixtureAgentBackend:
     """Deterministic dry-run backend used by vertical-slice and recovery tests."""
 
-    async def invoke(self, invocation: NodeInvocation) -> NodeResultEnvelope:
+    async def invoke(
+        self,
+        invocation: NodeInvocation,
+        *,
+        cancellation: asyncio.Event | None = None,
+    ) -> NodeResultEnvelope:
+        if cancellation is not None and cancellation.is_set():
+            raise WorkflowCancelledError("cancelled before fixture invocation")
         route: Literal["yes", "no"] | None = None
         if invocation.kind in {"evaluator", "judge"}:
             requested = invocation.state.get("fixture.route")
@@ -69,6 +87,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         project_id: str | None = None,
         workflow_task: str = "",
         memory_gateway: MemoryGateway | None = None,
+        cancellation: asyncio.Event | None = None,
     ) -> None:
         self.database = database
         self.principal = principal
@@ -78,8 +97,11 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         self.project_id = project_id
         self.workflow_task = workflow_task
         self.memory_gateway = memory_gateway
+        self.cancellation = cancellation
 
     async def execute(self, invocation: NodeInvocation) -> NodeResultEnvelope:
+        if self.cancellation is not None and self.cancellation.is_set():
+            raise WorkflowCancelledError("workflow cancelled before node start")
         memory_context = None
         effective_invocation = replace(
             invocation,
@@ -140,7 +162,11 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
                 lease_token=uuid.uuid4().hex,
             )
         try:
-            result = await self.backend.invoke(effective_invocation)
+            if self.cancellation is not None and self.cancellation.is_set():
+                raise WorkflowCancelledError("workflow cancelled before agent invocation")
+            result = await self.backend.invoke(
+                effective_invocation, cancellation=self.cancellation
+            )
         except Exception as exc:
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).mark_attempt_orphaned(
@@ -201,6 +227,39 @@ class WorkflowExecutionService:
             dsl = dict(snapshot.dsl)
             input_value = execution.input.get("task", "")
             project_id = execution.project_id
+            if execution.status == ExecutionStatus.CANCELLING:
+                await runtime.finish_execution(
+                    principal,
+                    execution_id,
+                    status=ExecutionStatus.CANCELLED,
+                    result={"text": "cancelled before execution"},
+                )
+                return
+            if execution.status in {
+                ExecutionStatus.SUCCEEDED,
+                ExecutionStatus.FAILED,
+                ExecutionStatus.CANCELLED,
+                ExecutionStatus.TIMED_OUT,
+            }:
+                # Stale queued job for an already-terminal execution (e.g.
+                # cancelled while queued, or superseded by recovery): skip.
+                return
+        cancellation = asyncio.Event()
+
+        async def poll_cancellation() -> None:
+            while True:
+                await asyncio.sleep(0.5)
+                async with self.database.session() as session:
+                    status = (
+                        await WorkflowRuntimeRepository(session).get_execution(
+                            principal, execution_id
+                        )
+                    ).status
+                if status == ExecutionStatus.CANCELLING:
+                    cancellation.set()
+                    return
+
+        cancel_poller = asyncio.create_task(poll_cancellation())
         compiler = WorkflowCompiler(
             DurableAgentNodeExecutor(
                 self.database,
@@ -211,6 +270,7 @@ class WorkflowExecutionService:
                 project_id=project_id,
                 workflow_task=_input_text(input_value),
                 memory_gateway=self.memory_gateway,
+                cancellation=cancellation,
             ),
             semantic_router=FixtureSemanticRouter(),
         )
@@ -226,6 +286,8 @@ class WorkflowExecutionService:
                 session_id=execution_id,
                 input_value=input_value,
             ):
+                if cancellation.is_set():
+                    raise WorkflowCancelledError("workflow cancelled by user")
                 last_output = event.output
                 safe_state_delta = _json_safe(dict(event.state_delta))
                 if not isinstance(safe_state_delta, dict):
@@ -272,6 +334,15 @@ class WorkflowExecutionService:
                         content=canonical_outcome_text(terminal_result),
                     ),
                 )
+        except WorkflowCancelledError:
+            async with self.database.session() as session:
+                await WorkflowRuntimeRepository(session).finish_execution(
+                    principal,
+                    execution_id,
+                    status=ExecutionStatus.CANCELLED,
+                    result={"text": "cancelled by user"},
+                )
+            return
         except Exception as exc:
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).finish_execution(
@@ -282,6 +353,10 @@ class WorkflowExecutionService:
                     error_detail=str(exc)[:2000],
                 )
             raise
+        finally:
+            cancel_poller.cancel()
+            with suppress(asyncio.CancelledError):
+                await cancel_poller
 
 
 def _terminal_result(value: Any) -> dict[str, Any]:
