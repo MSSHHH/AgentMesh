@@ -13,7 +13,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
 from shrimpcrab.api.errors import install_error_handlers
-from shrimpcrab.api.architecture_routes import TeamRequest, TeamUpdateRequest
+from shrimpcrab.api.architecture_routes import (
+    TeamMemberInput,
+    TeamRequest,
+    TeamUpdateRequest,
+)
 from shrimpcrab.api.project_routes import _build_project_file_tree
 from shrimpcrab.api.social_routes import (
     CreateCommentRequest,
@@ -122,3 +126,57 @@ def test_team_requests_tolerate_client_identity_fields() -> None:
     assert created.name == "QA 团队"
     updated = TeamUpdateRequest.model_validate(payload)
     assert updated.name == "QA 团队"
+
+
+def test_team_member_input_tolerates_client_row_id() -> None:
+    # Regression: saving an architecture with members sent the member row
+    # `id` back to the API; strict validation rejected it with 422.
+    member = TeamMemberInput.model_validate(
+        {
+            "id": "468fed6c6f2647a684cf9934d103a687",
+            "agentId": "d38edc58d7c9444387438d3e612701b6",
+            "role": "orchestrator",
+            "sortOrder": 0,
+        }
+    )
+    assert member.agent_id == "d38edc58d7c9444387438d3e612701b6"
+    assert member.role == "orchestrator"
+
+
+def test_team_update_accepts_full_architecture_object() -> None:
+    # Regression: the Next.js detail page spreads the whole GET response
+    # (id/userId/status/runCount/members...) into the PATCH body.
+    payload = {
+        "id": "84d5399757144ad98839e19c2e872489",
+        "userId": "bc9056548ac64f0bbb308cc5f66dae36",
+        "createdAt": "2026-08-01T00:00:00Z",
+        "updatedAt": "2026-08-01T00:00:00Z",
+        "status": "idle",
+        "runCount": 0,
+        "name": "Superpowers 软件开发团队",
+        "description": "产品、开发和测试组成的软件交付团队",
+        "orchestratorAgentId": None,
+        "manifest": {"templateId": "tpl-superpowers-dev-3mix"},
+        "members": [
+            {
+                "id": "468fed6c6f2647a684cf9934d103a687",
+                "agentId": "d38edc58d7c9444387438d3e612701b6",
+                "role": "orchestrator",
+                "sortOrder": 0,
+            },
+            {
+                "id": "ab89e921adf747668741d5a91af6565d",
+                "agentId": "ad6f4a0e5f4e4c489b5b9a441276f513",
+                "role": "member",
+                "sortOrder": 1,
+            },
+        ],
+        "agents": [],
+        "nodes": [],
+        "edges": [],
+        "workflowDsl": None,
+    }
+    updated = TeamUpdateRequest.model_validate(payload)
+    assert updated.members is not None
+    assert len(updated.members) == 2
+    assert updated.members[0].id == "468fed6c6f2647a684cf9934d103a687"

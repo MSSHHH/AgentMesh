@@ -20,6 +20,9 @@ SessionDependency = Callable[[], AsyncIterator[AsyncSession]]
 
 
 class TeamMemberInput(ApiModel):
+    # Client-side member row id tolerated for API compatibility with the
+    # legacy TypeScript backend (the Next.js client sends the full object).
+    id: str | None = None
     agent_id: str
     role: str = "member"
     sort_order: int = 0
@@ -285,6 +288,10 @@ async def _replace_members(
     )
     for row in existing:
         await session.delete(row)
+    # Apply deletes before inserting replacements: team_members has a
+    # UNIQUE(team_id, agent_id) constraint, so same-flush insert-then-delete
+    # order would raise a UniqueViolation when members are unchanged.
+    await session.flush()
     now = datetime.now(UTC)
     for member in members:
         session.add(
