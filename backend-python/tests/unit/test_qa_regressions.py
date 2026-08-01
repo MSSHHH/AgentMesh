@@ -240,3 +240,24 @@ async def test_workflow_task_reaches_first_agent_node() -> None:
         pass
     assert executor.invocations
     assert executor.invocations[0].input_value == "帮我实现一个图书管理系统"
+
+
+@pytest.mark.contract
+def test_agent_input_template_renders_collaboration_identity() -> None:
+    from shrimpcrab.workflow.service import _build_agent_input
+
+    rendered = _build_agent_input(
+        "上游输出的真实内容",
+        "协作身份：执行者\n期望输入：任务\n期望输出：结果\n\n{{upstream_outputs}}",
+    )
+    assert rendered["text"].startswith("协作身份：执行者")
+    assert "期望输入：任务" in rendered["text"]
+    assert "期望输出：结果" in rendered["text"]
+    # {{upstream_outputs}} is replaced with the real upstream text.
+    assert "上游输出的真实内容" in rendered["text"]
+    assert "{{upstream_outputs}}" not in rendered["text"]
+    assert "【执行要求】" in rendered["text"]
+
+    # Without a template, the raw text is preserved.
+    plain = _build_agent_input("普通任务文本", None)
+    assert plain["text"].startswith("普通任务文本")

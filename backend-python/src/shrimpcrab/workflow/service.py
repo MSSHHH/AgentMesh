@@ -159,6 +159,16 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
                         },
                     },
                 )
+        # Render the node's collaboration-identity template before persisting the
+        # activation, so the stored task is the exact message the agent runs.
+        rendered_input = _build_agent_input(
+            effective_invocation.input_value,
+            effective_invocation.input_template,
+        )
+        effective_invocation = replace(
+            effective_invocation,
+            input_value=rendered_input,
+        )
         async with self.database.session() as session:
             runtime = WorkflowRuntimeRepository(session)
             activation = await runtime.create_activation(
@@ -166,7 +176,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
                 self.execution_id,
                 node_id=invocation.node_id,
                 input_value={
-                    "task": _input_text(invocation.input_value),
+                    "task": rendered_input["text"],
                     "memoryVersionIds": (
                         list(memory_context.selected_version_ids)
                         if memory_context is not None
@@ -188,18 +198,6 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         try:
             if self.cancellation is not None and self.cancellation.is_set():
                 raise WorkflowCancelledError("workflow cancelled before agent invocation")
-            base_text = _input_text(effective_invocation.input_value)
-            original = effective_invocation.input_value
-            next_input: dict[str, Any] = (
-                dict(original)
-                if isinstance(original, dict)
-                else {"text": base_text}
-            )
-            next_input["text"] = f"{base_text}\n\n{_WORKSPACE_INSTRUCTION}"
-            effective_invocation = replace(
-                effective_invocation,
-                input_value=next_input,
-            )
             result = await self.backend.invoke(
                 effective_invocation, cancellation=self.cancellation
             )
@@ -507,6 +505,38 @@ def _input_text(value: Any) -> str:
         if isinstance(text, str):
             return text
     return str(value)
+
+
+def _raw_text(value: Any) -> str:
+    """Extract the user/upstream text without the memory-context suffix."""
+
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and isinstance(value.get("text"), str):
+        return value["text"]
+    return str(value)
+
+
+def _build_agent_input(input_value: Any, input_template: str | None) -> dict[str, Any]:
+    """Render the node's collaboration-identity template into the agent message."""
+
+    raw = _raw_text(input_value)
+    next_input: dict[str, Any] = (
+        dict(input_value) if isinstance(input_value, dict) else {"text": raw}
+    )
+    if input_template and input_template.strip():
+        if "{{upstream_outputs}}" in input_template:
+            rendered = input_template.replace("{{upstream_outputs}}", raw).strip()
+        else:
+            rendered = (
+                f"{input_template.strip()}\n\n{raw}".strip()
+                if raw
+                else input_template.strip()
+            )
+    else:
+        rendered = raw
+    next_input["text"] = f"{rendered}\n\n{_WORKSPACE_INSTRUCTION}"
+    return next_input
 
 
 def _json_safe(value: Any) -> Any:
