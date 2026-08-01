@@ -897,6 +897,15 @@ export async function fetchProjectExecutions(projectId: string): Promise<Workflo
   return payload.executions || [];
 }
 
+export async function fetchArchitectureExecutions(architectureId: string): Promise<WorkflowExecution[]> {
+  const res = await fetch(`${API_BASE}/api/workflows/executions?architectureId=${encodeURIComponent(architectureId)}`, {
+    headers: getAuthHeaders(),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) return [];
+  return payload.executions || [];
+}
+
 export async function fetchProjectDeliverables(projectId: string): Promise<Deliverable[]> {
   const res = await fetch(`${API_BASE}/api/projects/${projectId}/deliverables`, {
     headers: getAuthHeaders(),

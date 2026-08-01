@@ -139,6 +139,7 @@ def create_workflow_router(
         principal: Annotated[Principal, Depends(principal_from_header)],
         session: Annotated[AsyncSession, Depends(session_dependency)],
         project_id: Annotated[str | None, Query(alias="projectId")] = None,
+        architecture_id: Annotated[str | None, Query(alias="architectureId")] = None,
     ) -> dict[str, Any]:
         statement = (
             select(WorkflowExecution)
@@ -147,6 +148,10 @@ def create_workflow_router(
         )
         if project_id is not None:
             statement = statement.where(WorkflowExecution.project_id == project_id)
+        if architecture_id is not None:
+            statement = statement.where(
+                WorkflowExecution.input["architectureId"].astext == architecture_id
+            )
         executions = list((await session.scalars(statement.limit(200))).all())
         return {
             "executions": [await _execution_view(session, execution) for execution in executions]

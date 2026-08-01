@@ -27,7 +27,7 @@ import { MessageRenderer } from '@/components/chat/MessageRenderer';
 import { FeishuIntegrationCard } from '@/components/integration/FeishuIntegrationCard';
 import { ProjectInfoMenu } from '@/components/projects/ProjectInfoMenu';
 import { buildCanvasGraphFromWorkflowDsl, buildWorkflowDslFromCanvas } from '@/lib/workflowDsl';
-import { fetchWorkflowExecution, startWorkflowExecution } from '@/lib/api';
+import { fetchArchitectureExecutions, fetchWorkflowExecution, startWorkflowExecution } from '@/lib/api';
 import type { ArchTemplate } from '@/lib/archTemplates';
 import type { Edge, Node } from '@xyflow/react';
 
@@ -139,12 +139,48 @@ export default function ArchitectureDetailPage() {
 
   useEffect(() => {
     if (architecture && !isInitialized) {
-      setChatMessages([
+      const welcome: ChatMessage[] = [
         {
           role: 'system',
           content: `欢迎来到 ${architecture.name}。输入任务后，后端会读取当前 Workflow DSL，按节点连接组织多个 Agent 协同工作。`,
         },
-      ]);
+      ];
+      setChatMessages(welcome);
+      void fetchArchitectureExecutions(archId).then((executions) => {
+        if (!executions || executions.length === 0) return;
+        const history: ChatMessage[] = [...welcome];
+        [...executions]
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+          .slice(-10)
+          .forEach((execution) => {
+            history.push({
+              role: 'user',
+              content: execution.task || '（无任务文本）',
+            });
+            if (TERMINAL_EXECUTION_STATUSES.includes(execution.status)) {
+              history.push(
+                execution.status === 'succeeded'
+                  ? {
+                      role: 'lobster',
+                      agentName: 'Workflow Executor',
+                      content: execution.finalOutput || 'Workflow 执行完成，但没有返回最终输出。',
+                    }
+                  : {
+                      role: 'error',
+                      agentName: 'Workflow Executor',
+                      content: execution.error || `Workflow 已结束：${execution.status}`,
+                    }
+              );
+            } else {
+              history.push({
+                role: 'system',
+                agentName: 'Workflow Executor',
+                content: `任务运行中（执行编号：${execution.id}）…`,
+              });
+            }
+          });
+        setChatMessages(history);
+      });
       architecture.agents.forEach((agent: ArchitectureAgent) => {
         updateAgentStatus(archId, agent.id, 'standby');
       });
