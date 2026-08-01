@@ -111,6 +111,11 @@ export function ProjectWorkspace({
   const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
   const [reviewingDeliverableId, setReviewingDeliverableId] = useState<string | null>(null);
   const token = useAuthStore((state) => state.token);
+  /** Mirror of sessionsByTeamId for history replay that may create sessions. */
+  const sessionsRef = useRef<Record<string, ProjectSession[]>>({});
+  useEffect(() => {
+    sessionsRef.current = sessionsByTeamId;
+  }, [sessionsByTeamId]);
   /** Event ids already rendered into chat, to avoid duplicates between WS / history replay. */
   const seenEventIdsRef = useRef<Set<string>>(new Set());
   /** executionId -> chat session that launched it (so WS reports land in the right session). */
@@ -183,77 +188,92 @@ export function ProjectWorkspace({
     let cancelled = false;
     fetchProjectExecutions(project.id).then((executions) => {
       if (cancelled || executions.length === 0) return;
-      const latest = executions[0];
-      const latestExecution = latest as unknown as WorkflowExecution;
+      const sorted = [...executions]
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .slice(-10);
+      const latestExecution = sorted[sorted.length - 1] as unknown as WorkflowExecution;
       setLatestExecution(latestExecution);
 
-      const teamKey = latest.architectureId
-        ? `team:${latest.architectureId}`
-        : `agent:${latest.projectId || 'unbound'}`;
+      const historyByKey: Record<string, ChatMessage[]> = {};
+      sorted.forEach((item) => {
+        const execution = item as unknown as WorkflowExecution;
+        const teamKey = execution.architectureId
+          ? `team:${execution.architectureId}`
+          : `agent:${execution.projectId || 'unbound'}`;
+        const historyMessages: ChatMessage[] = [];
+        historyMessages.push({
+          id: `hist-task-${execution.id}`,
+          role: 'user',
+          content: execution.task,
+          timestamp: execution.createdAt,
+        });
 
-      const historyMessages: ChatMessage[] = [];
-      historyMessages.push({
-        id: `hist-task-${latest.id}`,
-        role: 'user',
-        content: latest.task,
-        timestamp: latest.createdAt,
+        const nodeEvents = (execution.events || []).filter(
+          (e: any) => e.type === 'node_completed' || e.type === 'node_failed'
+        );
+        for (const evt of nodeEvents) {
+          seenEventIdsRef.current.add(evt.id);
+          const nodeState = evt.nodeId ? execution.nodeStates?.[evt.nodeId] : undefined;
+          if (nodeState && nodeState.type !== 'agent') continue;
+          const output = typeof evt.details?.output === 'string' ? evt.details.output : nodeState?.output;
+          const dryRunCompleted = evt.type === 'node_completed' && isDryRunOutputText(output);
+          historyMessages.push({
+            id: evt.id,
+            role: evt.type === 'node_failed' || dryRunCompleted ? 'error' : 'assistant',
+            content: nodeState
+              ? buildNodeReportContent(evt, nodeState)
+              : evt.message,
+            timestamp: evt.timestamp,
+            agentName: (evt as any).agentName || nodeState?.label,
+          });
+        }
+
+        if (execution.finalOutput) {
+          historyMessages.push({
+            id: `hist-final-${execution.id}`,
+            role: execution.status === 'failed' ||
+              executionHasLlmFailureOutput(execution) ||
+              executionHasDryRunOutput(execution)
+              ? 'error'
+              : 'assistant',
+            content: buildExecutionReply(execution),
+            timestamp: execution.completedAt || execution.updatedAt || execution.createdAt,
+            agentName: execution.workflowName,
+          });
+        } else if (execution.error) {
+          historyMessages.push({
+            id: `hist-err-${execution.id}`,
+            role: 'error',
+            content: execution.error,
+            timestamp: execution.completedAt || execution.updatedAt || execution.createdAt,
+          });
+        }
+
+        if (historyMessages.length > 0) {
+          historyByKey[teamKey] = [...(historyByKey[teamKey] || []), ...historyMessages];
+        }
       });
 
-      const nodeEvents = (latest.events || []).filter(
-        (e: any) => e.type === 'node_completed' || e.type === 'node_failed'
-      );
-      for (const evt of nodeEvents) {
-        seenEventIdsRef.current.add(evt.id);
-        const nodeState = evt.nodeId ? latest.nodeStates?.[evt.nodeId] : undefined;
-        if (nodeState && nodeState.type !== 'agent') continue;
-        const output = typeof evt.details?.output === 'string' ? evt.details.output : nodeState?.output;
-        const dryRunCompleted = evt.type === 'node_completed' && isDryRunOutputText(output);
-        historyMessages.push({
-          id: evt.id,
-          role: evt.type === 'node_failed' || dryRunCompleted ? 'error' : 'assistant',
-          content: nodeState
-            ? buildNodeReportContent(evt, nodeState)
-            : evt.message,
-          timestamp: evt.timestamp,
-          agentName: (evt as any).agentName || nodeState?.label,
-        });
-      }
-
-      if (latest.finalOutput) {
-        historyMessages.push({
-          id: `hist-final-${latest.id}`,
-          role: latestExecution.status === 'failed' ||
-            executionHasLlmFailureOutput(latestExecution) ||
-            executionHasDryRunOutput(latestExecution)
-            ? 'error'
-            : 'assistant',
-          content: buildExecutionReply(latestExecution),
-          timestamp: latest.completedAt || latest.updatedAt || latest.createdAt,
-          agentName: latest.workflowName,
-        });
-      } else if (latest.error) {
-        historyMessages.push({
-          id: `hist-err-${latest.id}`,
-          role: 'error',
-          content: latest.error,
-          timestamp: latest.completedAt || latest.updatedAt || latest.createdAt,
-        });
-      }
-
-      if (historyMessages.length > 0) {
-        setSessionsByTeamId((current) => {
-          const sessions = current[teamKey] || [];
-          const session = sessions[0];
-          if (!session) return current;
-          return {
-            ...current,
-            [teamKey]: sessions.map((s) =>
-              s.id === session.id
-                ? { ...s, messages: [...s.messages, ...historyMessages] }
-                : s
-            ),
-          };
-        });
+      if (Object.keys(historyByKey).length === 0) return;
+      const nextSessions = { ...sessionsRef.current };
+      const createdSessionIds: Record<string, string> = {};
+      Object.entries(historyByKey).forEach(([teamKey, messages]) => {
+        const sessions = nextSessions[teamKey] || [];
+        if (sessions.length === 0) {
+          const session = makeSession(project, undefined, activeMode, '默认会话');
+          createdSessionIds[teamKey] = session.id;
+          nextSessions[teamKey] = [{ ...session, messages: [...session.messages, ...messages] }];
+        } else {
+          nextSessions[teamKey] = sessions.map((s) =>
+            s.id === sessions[0].id
+              ? { ...s, messages: [...s.messages, ...messages] }
+              : s
+          );
+        }
+      });
+      setSessionsByTeamId(nextSessions);
+      if (Object.keys(createdSessionIds).length > 0) {
+        setActiveSessionIdByTeamId((current) => ({ ...current, ...createdSessionIds }));
       }
     }).catch(() => {});
     return () => { cancelled = true; };
