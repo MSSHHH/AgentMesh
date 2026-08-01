@@ -29,8 +29,11 @@ class TeamRequest(ApiModel):
     # Client-side identity/timestamps tolerated for API compatibility with the
     # legacy TypeScript backend (the Next.js client sends the full object).
     id: str | None = None
+    user_id: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    status: str | None = None
+    run_count: int | None = None
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     orchestrator_agent_id: str | None = None
@@ -44,8 +47,11 @@ class TeamRequest(ApiModel):
 
 class TeamUpdateRequest(ApiModel):
     id: str | None = None
+    user_id: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    status: str | None = None
+    run_count: int | None = None
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     orchestrator_agent_id: str | None = None

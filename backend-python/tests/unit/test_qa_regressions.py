@@ -103,8 +103,11 @@ def test_team_requests_tolerate_client_identity_fields() -> None:
     # ApiModel rejected them with 422 "Extra inputs are not permitted".
     payload = {
         "id": "arch-123",
+        "userId": "user-1",
         "createdAt": "2026-08-01T03:55:00Z",
         "updatedAt": "2026-08-01T03:55:00Z",
+        "status": "idle",
+        "runCount": 0,
         "name": "QA 团队",
         "workflowDsl": {
             "schemaVersion": "1.0",
