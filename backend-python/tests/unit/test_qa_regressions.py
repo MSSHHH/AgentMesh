@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 
 from shrimpcrab.api.errors import install_error_handlers
+from shrimpcrab.api.architecture_routes import TeamRequest, TeamUpdateRequest
 from shrimpcrab.api.project_routes import _build_project_file_tree
 from shrimpcrab.api.social_routes import (
     CreateCommentRequest,
@@ -94,3 +95,27 @@ def test_integrity_error_maps_to_409_conflict() -> None:
         response = client.get("/boom")
     assert response.status_code == 409
     assert response.json()["code"] == "conflict"
+
+
+def test_team_requests_tolerate_client_identity_fields() -> None:
+    # Regression: the Next.js client sends the full Architecture object
+    # (id/createdAt/updatedAt) when creating or saving a team; the strict
+    # ApiModel rejected them with 422 "Extra inputs are not permitted".
+    payload = {
+        "id": "arch-123",
+        "createdAt": "2026-08-01T03:55:00Z",
+        "updatedAt": "2026-08-01T03:55:00Z",
+        "name": "QA 团队",
+        "workflowDsl": {
+            "schemaVersion": "1.0",
+            "name": "QA 团队",
+            "entryNodeId": "start",
+            "nodes": [],
+            "edges": [],
+            "execution": {"mode": "dag", "maxConcurrency": 1, "timeoutSec": 60},
+        },
+    }
+    created = TeamRequest.model_validate(payload)
+    assert created.name == "QA 团队"
+    updated = TeamUpdateRequest.model_validate(payload)
+    assert updated.name == "QA 团队"
