@@ -195,6 +195,28 @@ def test_every_agent_adapter_passes_common_invocation_contract(
 
 
 @pytest.mark.unit
+def test_deepseek_provider_exports_provider_specific_key_env(tmp_path: Path) -> None:
+    # Regression: hermes resolves the model's provider and requires
+    # DEEPSEEK_API_KEY for a deepseek endpoint even when the platform-default
+    # key name (HERMES_API_KEY) is already set.
+    invocation = build_invocation(
+        platform=AgentPlatform.HERMES,
+        invocation_id="deepseek-fixture",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="use deepseek",
+        provider=ProviderRuntime(
+            api_key="deepseek-secret",
+            base_url="https://api.deepseek.com",
+            model="deepseek-v4-pro",
+        ),
+    )
+    env = dict(invocation.environment)
+    assert env["DEEPSEEK_API_KEY"] == "deepseek-secret"
+    assert env["HERMES_API_KEY"] == "deepseek-secret"
+
+
+@pytest.mark.unit
 def test_openclaw_session_identity_is_stable_and_platform_independent() -> None:
     assert stable_session_id("agent", "session") == stable_session_id("agent", "session")
     assert stable_session_id("agent", "session").startswith("agent-")

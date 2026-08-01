@@ -154,6 +154,13 @@ def _provider_environment(
             AgentPlatform.COZE: "COZE_BASE_URL",
         }
         env[base_names[platform]] = provider.base_url
+    # Provider-specific credential names recognized by external CLIs: hermes
+    # resolves the model's provider and requires e.g. DEEPSEEK_API_KEY for a
+    # deepseek model even when the platform-default key name is already set.
+    endpoint = (provider.base_url or "").lower()
+    model = (provider.model or "").lower()
+    if "deepseek" in endpoint or "deepseek" in model:
+        env["DEEPSEEK_API_KEY"] = provider.api_key
     if platform is AgentPlatform.OPENCLAW:
         state_dir = provider.state_dir or workspace / ".openclaw"
         env.update(
