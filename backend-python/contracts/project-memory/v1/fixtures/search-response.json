@@ -4,7 +4,9 @@
     {
       "memoryId": "mem_contract_1",
       "versionId": "memv_contract_1",
-      "type": "semantic",
+      "type": "project",
+      "description": "The project memory store uses PostgreSQL with pgvector.",
+      "validFrom": "2026-07-26T10:05:00Z",
       "content": "The project memory store uses PostgreSQL with pgvector.",
       "score": 0.91,
       "scoreBreakdown": {

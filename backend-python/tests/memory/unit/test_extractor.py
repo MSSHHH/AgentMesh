@@ -63,7 +63,7 @@ def source_content(
 
 def candidate_payload(source_id: str, **overrides: Any) -> dict[str, object]:
     payload: dict[str, object] = {
-        "type": "semantic",
+        "type": "project",
         "topic_key": "architecture.database.engine",
         "normalized_content": "The database is PostgreSQL.",
         "structured_value": {"engine": "postgresql"},

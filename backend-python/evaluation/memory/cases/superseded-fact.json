@@ -11,7 +11,7 @@
       "status": "superseded",
       "tokenCount": 90,
       "topic": "architecture.api.protocol",
-      "type": "semantic",
+      "type": "project",
       "userId": "eval-user-superseded",
       "versionId": "memv-api-protocol-v1"
     },
@@ -25,7 +25,7 @@
       "status": "active",
       "tokenCount": 104,
       "topic": "architecture.api.protocol",
-      "type": "semantic",
+      "type": "project",
       "userId": "eval-user-superseded",
       "versionId": "memv-api-protocol-v2"
     }

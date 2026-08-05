@@ -102,7 +102,7 @@ def _seed_review(
               proposed_operation, status, execution_id
             ) VALUES (
               %(candidate_id)s, %(user_id)s, %(project_id)s, %(job_id)s,
-              'semantic', 'database', 'Use SQLite for the project database.',
+              'project', 'database', 'Use SQLite for the project database.',
               '{}'::jsonb, 0.8, 'REVIEW', 'review', 'workflow-review'
             )
             """,
@@ -136,7 +136,7 @@ def _seed_review(
               id, user_id, project_id, type, topic_key, status,
               current_version_id, importance, project_revision
             ) VALUES (
-              %(memory_id)s, %(user_id)s, %(project_id)s, 'semantic',
+              %(memory_id)s, %(user_id)s, %(project_id)s, 'project',
               'database', 'disputed', NULL, 0.9, 4
             )
             """,

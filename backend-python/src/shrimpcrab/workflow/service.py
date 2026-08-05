@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import uuid
-from datetime import UTC, datetime
-from pathlib import Path
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel
@@ -20,12 +21,17 @@ from shrimpcrab.memory.gateway import (
     canonical_outcome_text,
     curation_request_from_outcome,
 )
+from shrimpcrab.observability import traced_operation
+from shrimpcrab.persistence.control_plane import Project, Team
 from shrimpcrab.persistence.database import Database
-from shrimpcrab.persistence.control_plane import Project
 from shrimpcrab.persistence.workflow_models import WorkflowDefinitionSnapshot
 from shrimpcrab.principal import Principal
+from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
+from shrimpcrab.storage.paths import normalize_logical_path
+from shrimpcrab.storage.snapshots import SnapshotStore
 from shrimpcrab.workflow.adapters.google_adk import GoogleAdkRuntimeAdapter
 from shrimpcrab.workflow.compiler import (
+    APPROVAL_RESPONSE_SCHEMA,
     AgentNodeExecutor,
     NodeInvocation,
     WorkflowCompiler,
@@ -35,15 +41,16 @@ from shrimpcrab.workflow.runtime import (
     ExecutionStatus,
     WorkflowRuntimeRepository,
 )
-from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
-from shrimpcrab.storage.paths import normalize_logical_path
-from shrimpcrab.storage.snapshots import SnapshotStore
 
 logger = logging.getLogger(__name__)
 
 
 class WorkflowCancelledError(RuntimeError):
     """Raised when a workflow execution is cancelled while running."""
+
+
+class WorkflowPausedError(RuntimeError):
+    """Raised when a user pauses a running workflow execution."""
 
 
 _WORKSPACE_IGNORED_DIRS = frozenset(
@@ -56,6 +63,53 @@ _WORKSPACE_INSTRUCTION = (
     "（执行 pwd 即可确认），使用相对路径。禁止写入 /tmp、家目录或任何"
     "绝对路径；也不要 cd 到其他目录后写文件。写完请列出相对路径。"
 )
+
+
+_TASK_SIGNALS = (
+    "创建", "写", "实现", "修复", "修改", "删除", "添加", "运行", "测试",
+    "分析", "总结", "比较", "审查", "部署", "构建", "优化", "配置", "生成",
+    "开发", "重构", "调研", "回答", "解释", "检查", "处理", "编写", "设计",
+    "步骤", "脚本", "代码", "文件", "报告", "接口", "功能", "bug", "BUG",
+    "def ", "function ", "告诉我", "看一下", "帮我看", "帮我做", "帮我写",
+    "帮我修", "帮我查", "怎么实现", "如何实现",
+)
+
+_GREETING_REPLY = "你好！请问有什么可以帮助你的吗？"
+
+
+def _non_task_reply(task: str) -> str | None:
+    """Return a reply when the input is clearly a greeting, else None.
+
+    Deterministic, zero-cost intent gate: real tasks contain actionable
+    signals and always pass; only pure greetings are intercepted. Anything
+    ambiguous runs the workflow normally.
+    """
+
+    stripped = (task or "").strip()
+    if not stripped:
+        return None
+    # Task signals win: an input like "你好，帮我写一个脚本" is a task.
+    lowered = stripped.lower()
+    if any(signal in stripped or signal in lowered for signal in _TASK_SIGNALS):
+        return None
+    compact = "".join(
+        character for character in stripped if not character.isspace()
+    ).lower()
+    pure_greetings = {
+        "你好", "您好", "嗨", "哈喽", "在吗", "在不在", "早上好",
+        "下午好", "晚上好", "hi", "hello", "hey", "hola", "嗨喽",
+        "谢谢", "多谢", "感谢", "再见", "拜拜", "ok", "好的", "收到",
+        "嗯", "在", "yo",
+    }
+    if compact in pure_greetings:
+        return _GREETING_REPLY
+    conversational = (
+        ("聊聊" in stripped or "聊一聊" in stripped)
+        and len(stripped) <= 30
+    )
+    if conversational:
+        return _GREETING_REPLY
+    return None
 
 
 class AgentBackend(Protocol):
@@ -107,6 +161,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         backend: AgentBackend,
         worker_id: str,
         project_id: str | None = None,
+        architecture_id: str | None = None,
         workflow_task: str = "",
         memory_gateway: MemoryGateway | None = None,
         cancellation: asyncio.Event | None = None,
@@ -118,6 +173,7 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
         self.backend = backend
         self.worker_id = worker_id
         self.project_id = project_id
+        self.architecture_id = architecture_id
         self.workflow_task = workflow_task
         self.memory_gateway = memory_gateway
         self.cancellation = cancellation
@@ -132,6 +188,11 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
             state={
                 **invocation.state,
                 "__principalUserId": self.principal.user_id,
+                **(
+                    {"__projectId": self.project_id}
+                    if self.project_id is not None
+                    else {}
+                ),
             },
         )
         if self.memory_gateway is not None and self.project_id is not None:
@@ -157,6 +218,43 @@ class DurableAgentNodeExecutor(AgentNodeExecutor):
                             ),
                             "untrusted": True,
                         },
+                },
+            )
+        # 团队技能（按节点过滤）+ 项目 MCP：合并进节点调用
+        if self.architecture_id or self.project_id:
+            team_skills: list[dict[str, Any]] = []
+            project_mcp: list[dict[str, Any]] = []
+            async with self.database.session() as session:
+                if self.architecture_id:
+                    team = await session.get(Team, self.architecture_id)
+                    if team is not None:
+                        raw_skills = (team.manifest or {}).get("skills", [])
+                        if isinstance(raw_skills, list):
+                            for entry in raw_skills:
+                                if not isinstance(entry, dict) or not entry.get(
+                                    "skillId"
+                                ):
+                                    continue
+                                nodes = entry.get("nodes") or []
+                                if nodes and invocation.node_id not in nodes:
+                                    continue
+                                team_skills.append(entry)
+                if self.project_id:
+                    get_entity = getattr(session, "get", None)
+                    project = (
+                        await get_entity(Project, self.project_id)
+                        if callable(get_entity)
+                        else None
+                    )
+                    if project is not None:
+                        project_mcp = list(project.mcp_servers or [])
+            if team_skills or project_mcp:
+                effective_invocation = replace(
+                    effective_invocation,
+                    state={
+                        **effective_invocation.state,
+                        "__teamSkills": team_skills,
+                        "__projectMcpServers": project_mcp,
                     },
                 )
         # Render the node's collaboration-identity template before persisting the
@@ -267,6 +365,11 @@ class WorkflowExecutionService:
             dsl = dict(snapshot.dsl)
             input_value = execution.input.get("task", "")
             project_id = execution.project_id
+            responded_interrupt = (
+                await runtime.latest_responded_interrupt(
+                    principal, execution_id
+                )
+            )
             if execution.status == ExecutionStatus.CANCELLING:
                 await runtime.finish_execution(
                     principal,
@@ -284,23 +387,65 @@ class WorkflowExecutionService:
                 # Stale queued job for an already-terminal execution (e.g.
                 # cancelled while queued, or superseded by recovery): skip.
                 return
+            if (
+                execution.status == ExecutionStatus.INTERRUPTED
+                and responded_interrupt is None
+            ):
+                # Stale queued job while the interrupt is still awaiting a
+                # user response: nothing to resume yet.
+                return
+            if execution.status == ExecutionStatus.PAUSED:
+                # Stale queued job for a paused execution awaiting resume.
+                return
+            if execution.pause_requested_at is not None:
+                # A pause was requested before this run started: honor it
+                # without starting any node.
+                await runtime.finish_paused(principal, execution_id)
+                return
+        resume_mode = False
+        async with self.database.session() as session:
+            resume_mode = await WorkflowRuntimeRepository(
+                session
+            ).has_runtime_events(principal, execution_id)
+        if not resume_mode and os.getenv(
+            "WORKFLOW_INTENT_GATE_ENABLED", "1"
+        ) != "0":
+            intent_reply = _non_task_reply(_input_text(input_value))
+            if intent_reply is not None:
+                async with self.database.session() as session:
+                    await WorkflowRuntimeRepository(session).finish_execution(
+                        principal,
+                        execution_id,
+                        status=ExecutionStatus.SUCCEEDED,
+                        result={"text": intent_reply},
+                    )
+                return
         cancellation = asyncio.Event()
+        pause_requested = asyncio.Event()
 
         async def poll_cancellation() -> None:
             while True:
                 await asyncio.sleep(0.5)
                 async with self.database.session() as session:
-                    status = (
-                        await WorkflowRuntimeRepository(session).get_execution(
-                            principal, execution_id
-                        )
-                    ).status
+                    runtime = WorkflowRuntimeRepository(session)
+                    execution = await runtime.get_execution(
+                        principal, execution_id
+                    )
+                    status = execution.status
+                    pause_requested_at = execution.pause_requested_at
                 if status == ExecutionStatus.CANCELLING:
+                    cancellation.set()
+                    return
+                if pause_requested_at is not None:
+                    pause_requested.set()
                     cancellation.set()
                     return
 
         cancel_poller = asyncio.create_task(poll_cancellation())
         run_workspaces: list[Path] = []
+        architecture_id = execution.input.get("architectureId") if isinstance(
+            execution.input, dict
+        ) else None
         compiler = WorkflowCompiler(
             DurableAgentNodeExecutor(
                 self.database,
@@ -309,6 +454,9 @@ class WorkflowExecutionService:
                 backend=self.agent_backend,
                 worker_id=worker_id,
                 project_id=project_id,
+                architecture_id=(
+                    str(architecture_id) if architecture_id else None
+                ),
                 workflow_task=_input_text(input_value),
                 memory_gateway=self.memory_gateway,
                 cancellation=cancellation,
@@ -319,46 +467,48 @@ class WorkflowExecutionService:
         graph = compiler.parse(dsl)
         adapter = self.adapter_factory()
         compiled = adapter.compile(compiler.compile(graph))
-        durable_adk_events: list[dict[str, Any]] = []
-        last_output: Any = None
         try:
-            async for event in adapter.run(
+            stream = adapter.run(
                 compiled,
                 user_id=principal.user_id,
                 session_id=execution_id,
                 input_value=input_value,
-            ):
-                if cancellation.is_set():
-                    raise WorkflowCancelledError("workflow cancelled by user")
-                last_output = event.output
-                safe_state_delta = _json_safe(dict(event.state_delta))
-                if not isinstance(safe_state_delta, dict):
-                    safe_state_delta = {}
-                event_document = {
-                    "eventId": event.event_id,
-                    "invocationId": event.invocation_id,
-                    "nodePath": event.node_path,
-                    "output": _json_safe(event.output),
-                    "route": _json_safe(event.route),
-                    "stateDelta": safe_state_delta,
-                }
-                durable_adk_events.append(event_document)
-                async with self.database.session() as session:
-                    runtime = WorkflowRuntimeRepository(session)
-                    await runtime.append_event(
-                        principal,
-                        execution_id,
-                        event_key=f"adk:{event.event_id}",
-                        event_type="runtime.event",
-                        payload=event_document,
-                        state_delta=safe_state_delta,
-                    )
-                    await runtime.checkpoint(
-                        principal,
-                        execution_id,
-                        adk_events=durable_adk_events,
-                    )
+                state_delta=(
+                    {
+                        "__workflow_resume": True,
+                        **(
+                            {
+                                responded_interrupt.interrupt_key: (
+                                    responded_interrupt.response
+                                )
+                            }
+                            if responded_interrupt is not None
+                            else {}
+                        ),
+                    }
+                    if resume_mode
+                    else None
+                ),
+            )
+            last_output, interrupted = (
+                await self._consume_execution_stream(
+                    stream,
+                    principal=principal,
+                    execution_id=execution_id,
+                    dsl=dsl,
+                    cancellation=cancellation,
+                )
+            )
+            if interrupted:
+                return
             terminal_result = _terminal_result(last_output)
+            polished = await self._finalize_user_output(
+                principal,
+                task=_input_text(input_value),
+                raw_output=_input_text(last_output),
+            )
+            if polished:
+                terminal_result = {"text": polished}
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).finish_execution(
                     principal,
@@ -405,6 +555,12 @@ class WorkflowExecutionService:
                         error=type(error).__name__,
                     )
         except WorkflowCancelledError:
+            if pause_requested.is_set():
+                async with self.database.session() as session:
+                    await WorkflowRuntimeRepository(session).finish_paused(
+                        principal, execution_id
+                    )
+                return
             async with self.database.session() as session:
                 await WorkflowRuntimeRepository(session).finish_execution(
                     principal,
@@ -427,6 +583,105 @@ class WorkflowExecutionService:
             cancel_poller.cancel()
             with suppress(asyncio.CancelledError):
                 await cancel_poller
+
+    async def _consume_execution_stream(
+        self,
+        stream: Any,
+        *,
+        principal: Principal,
+        execution_id: str,
+        dsl: Mapping[str, Any],
+        cancellation: asyncio.Event,
+    ) -> tuple[Any, bool]:
+        """Persist runtime events; stop durably when the graph interrupts."""
+
+        durable_adk_events: list[dict[str, Any]] = []
+        last_output: Any = None
+        async for event in stream:
+            if cancellation.is_set():
+                raise WorkflowCancelledError("workflow cancelled by user")
+            last_output = event.output
+            safe_state_delta = _json_safe(dict(event.state_delta))
+            if not isinstance(safe_state_delta, dict):
+                safe_state_delta = {}
+            with traced_operation(
+                "workflow.event.persist",
+                attributes={
+                    "workflow.execution_id": execution_id,
+                    "workflow.event_id": event.event_id,
+                    "workflow.node_path": event.node_path or "",
+                },
+            ) as span:
+                span_context = span.get_span_context()
+                event_document = {
+                    "eventId": event.event_id,
+                    "invocationId": event.invocation_id,
+                    "nodePath": event.node_path,
+                    "output": _json_safe(event.output),
+                    "route": _json_safe(event.route),
+                    "stateDelta": safe_state_delta,
+                    "traceId": format(span_context.trace_id, "032x"),
+                    "spanId": format(span_context.span_id, "016x"),
+                }
+            durable_adk_events.append(event_document)
+            async with self.database.session() as session:
+                runtime = WorkflowRuntimeRepository(session)
+                await runtime.append_event(
+                    principal,
+                    execution_id,
+                    event_key=f"adk:{event.event_id}",
+                    event_type="runtime.event",
+                    payload=event_document,
+                    state_delta=safe_state_delta,
+                )
+                await runtime.checkpoint(
+                    principal,
+                    execution_id,
+                    adk_events=durable_adk_events,
+                )
+                if event.interrupt_ids:
+                    interrupt_key = sorted(event.interrupt_ids)[0]
+                    node_id, prompt = _interrupt_meta(dsl, interrupt_key)
+                    await runtime.create_interrupt(
+                        principal,
+                        execution_id,
+                        interrupt_key=interrupt_key,
+                        node_id=node_id,
+                        prompt=prompt,
+                        response_schema=APPROVAL_RESPONSE_SCHEMA,
+                    )
+                    return last_output, True
+        return last_output, False
+
+    async def _finalize_user_output(
+        self,
+        principal: Principal,
+        *,
+        task: str,
+        raw_output: str,
+    ) -> str | None:
+        """Turn the raw last-node output into a user-facing reply (fail-open)."""
+
+        if os.getenv("WORKFLOW_FINALIZER_ENABLED", "1") == "0":
+            return None
+        if not raw_output or not raw_output.strip():
+            return None
+        finalizer = getattr(self.agent_backend, "finalize_output", None)
+        if not callable(finalizer):
+            return None
+        try:
+            return await finalizer(
+                principal,
+                task=task,
+                raw_output=raw_output,
+            )
+        except Exception as error:  # noqa: BLE001 - finalization must not fail the run
+            logger.warning(
+                "workflow finalizer failed",
+                execution_id=getattr(principal, "user_id", None),
+                error=type(error).__name__,
+            )
+            return None
 
     async def _commit_run_workspaces(
         self,
@@ -495,6 +750,31 @@ def _terminal_result(value: Any) -> dict[str, Any]:
         safe = _json_safe(value)
         return safe if isinstance(safe, dict) else {"text": str(safe)}
     return {"text": _input_text(value)}
+
+
+def _interrupt_meta(
+    dsl: Mapping[str, Any],
+    interrupt_key: str,
+) -> tuple[str, str]:
+    """Resolve an approval interrupt key to its node id and prompt."""
+
+    node_id = interrupt_key
+    prefix = "approval:"
+    if interrupt_key.startswith(prefix):
+        node_id = interrupt_key[len(prefix):]
+    prompt = interrupt_key
+    nodes = dsl.get("nodes")
+    if isinstance(nodes, list):
+        for node in nodes:
+            if not isinstance(node, Mapping):
+                continue
+            if node.get("id") != node_id:
+                continue
+            raw_prompt = node.get("prompt")
+            if isinstance(raw_prompt, str) and raw_prompt.strip():
+                prompt = raw_prompt.strip()
+            break
+    return node_id, prompt
 
 
 def _input_text(value: Any) -> str:

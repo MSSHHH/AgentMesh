@@ -46,6 +46,8 @@ class TeamRequest(ApiModel):
     nodes: list[dict[str, Any]] = Field(default_factory=list)
     edges: list[dict[str, Any]] = Field(default_factory=list)
     workflow_dsl: dict[str, Any] | None = None
+    # 技能绑定：{skillId, nodes: ["all"] | [nodeId...]}
+    skills: list[dict[str, Any]] | None = None
 
 
 class TeamUpdateRequest(ApiModel):
@@ -64,6 +66,7 @@ class TeamUpdateRequest(ApiModel):
     nodes: list[dict[str, Any]] | None = None
     edges: list[dict[str, Any]] | None = None
     workflow_dsl: dict[str, Any] | None = None
+    skills: list[dict[str, Any]] | None = None
 
 
 def create_architecture_router(
@@ -111,6 +114,10 @@ def create_architecture_router(
             edges=request.edges or None,
             workflow_dsl=request.workflow_dsl,
         )
+        if request.skills is not None:
+            manifest["skills"] = await _validate_team_skills(
+                session, principal, request.skills
+            )
         row = Team(
             id=uuid.uuid4().hex,
             user_id=principal.user_id,
@@ -173,6 +180,12 @@ def create_architecture_router(
                 edges=request.edges,
                 workflow_dsl=request.workflow_dsl,
             )
+        if request.skills is not None:
+            manifest = dict(row.manifest)
+            manifest["skills"] = await _validate_team_skills(
+                session, principal, request.skills
+            )
+            row.manifest = manifest
         if request.members is not None:
             await _replace_members(session, row.id, request.members)
         row.updated_at = datetime.now(UTC)
@@ -410,3 +423,45 @@ def _legacy_manifest(
         }
     )
     return result
+
+
+async def _validate_team_skills(
+    session: AsyncSession,
+    principal: Principal,
+    skills: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Validate skill-library references and normalize the node scoping:
+    ``nodes: []`` means all nodes, otherwise a list of node ids."""
+
+    from shrimpcrab.persistence.control_plane import Skill
+
+    validated: list[dict[str, Any]] = []
+    for entry in skills:
+        if not isinstance(entry, dict):
+            continue
+        skill_id = str(entry.get("skillId") or "")
+        if not skill_id:
+            continue
+        library_skill = await session.scalar(
+            select(Skill).where(
+                Skill.id == skill_id,
+                Skill.user_id == principal.user_id,
+            )
+        )
+        if library_skill is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "技能库中没有该技能")
+        nodes = entry.get("nodes")
+        normalized_nodes: list[str] = []
+        if nodes == "all" or not nodes:
+            normalized_nodes = []
+        elif isinstance(nodes, list):
+            normalized_nodes = [str(node) for node in nodes]
+        validated.append(
+            {
+                "skillId": library_skill.id,
+                "name": library_skill.name,
+                "description": library_skill.description,
+                "nodes": normalized_nodes,
+            }
+        )
+    return validated

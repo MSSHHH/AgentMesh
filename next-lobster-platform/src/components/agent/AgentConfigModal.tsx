@@ -86,9 +86,20 @@ export function AgentConfigModal({ agent, onClose, onSave }: AgentConfigModalPro
         const data = await res.json();
         setProviders(data.providers.map((p: any) => ({
           ...p,
-          models: JSON.parse(p.models || '[]'),
+          models: Array.isArray(p.models)
+            ? p.models
+            : (() => {
+                try {
+                  const parsed = JSON.parse(p.models || '[]');
+                  return Array.isArray(parsed) ? parsed : [];
+                } catch {
+                  return [];
+                }
+              })(),
         })));
       }
+    } catch {
+      // 供应商加载失败不阻塞其他配置保存
     } finally {
       setLoadingProviders(false);
     }
@@ -108,16 +119,41 @@ export function AgentConfigModal({ agent, onClose, onSave }: AgentConfigModalPro
     setSaving(true);
     setError('');
     try {
-      const payload = canEditProfile
-        ? { ...config, platform: undefined }
-        : { ...config, name: undefined, description: undefined, platform: undefined };
+      // 名称/介绍属于 Agent 资料，走 PATCH /api/agents/{id}
+      if (canEditProfile) {
+        const profileRes = await fetch(`${API_BASE}/api/agents/${agent.id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            name: config.name.trim(),
+            description: config.description.trim(),
+          }),
+        });
+        if (!profileRes.ok) throw new Error('保存失败');
+      }
+      // 运行配置走 PATCH /api/agents/{id}/config，
+      // 后端 AgentConfigRequest 为严格校验，只接受 provider_id/model/platform/settings
+      const settings = {
+        temperature: config.temperature,
+        maxTokens: config.maxTokens,
+      };
+      const configPayload: Record<string, unknown> = {
+        model: config.model || undefined,
+        settings,
+      };
+      if (config.providerId) {
+        configPayload.provider_id = config.providerId;
+      }
       const res = await fetch(`${API_BASE}/api/agents/${agent.id}/config`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(configPayload),
       });
       if (!res.ok) throw new Error('保存失败');
       onSave();

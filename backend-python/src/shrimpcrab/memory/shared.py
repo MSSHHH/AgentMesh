@@ -63,9 +63,13 @@ class LazyMemoryRetrieval:
                 return
             from shrimpcrab.memory.repositories.search import SearchRepository
             from shrimpcrab.memory.retrieval.service import MemoryRetrievalService
+            from shrimpcrab.memory.retrieval.selector import (
+                selector_from_settings,
+            )
             from shrimpcrab.memory.runtime import build_runtime
 
             configured = settings_from_backend(self._backend)
+            configured.require_selector_runtime()
             runtime = await asyncio.to_thread(build_runtime, configured)
             self._runtime = runtime
             self._service = MemoryRetrievalService(
@@ -76,6 +80,9 @@ class LazyMemoryRetrieval:
                     ),
                 ),
                 runtime.embeddings,
+                selector=selector_from_settings(configured),
+                selector_max_selected=configured.selector_max_selected,
+                mode=configured.retrieval_mode,
             )
 
     def close(self) -> None:

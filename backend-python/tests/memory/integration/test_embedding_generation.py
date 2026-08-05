@@ -64,7 +64,7 @@ def _insert_active_versions(
                 INSERT INTO memory_entries (
                   id, user_id, project_id, type, topic_key, status,
                   importance, project_revision
-                ) VALUES (%s, %s, %s, 'semantic', %s, 'active', 0.8, %s)
+                ) VALUES (%s, %s, %s, 'project', %s, 'active', 0.8, %s)
                 """,
                 (
                     memory_id,

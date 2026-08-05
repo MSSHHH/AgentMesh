@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+import shrimpcrab.agents.backend as backend_module
 from shrimpcrab.agents.adapters import (
     AgentPlatform,
     ProviderRuntime,
@@ -316,3 +317,68 @@ def test_openclaw_config_is_versioned_and_keeps_secret_out_of_disk(
     content = config.read_text(encoding="utf-8")
     assert "must-not-be-written" not in content
     assert '"source": "env"' in content
+
+
+def test_chat_url_normalizes_openai_compatible_endpoints() -> None:
+    assert (
+        backend_module._chat_url("https://api.deepseek.com")
+        == "https://api.deepseek.com/chat/completions"
+    )
+    assert (
+        backend_module._chat_url("https://api.openai.com/v1")
+        == "https://api.openai.com/v1/chat/completions"
+    )
+    assert (
+        backend_module._chat_url("https://x.example/v1/chat/completions")
+        == "https://x.example/v1/chat/completions"
+    )
+    assert backend_module._chat_url("") == ""
+
+
+@pytest.mark.asyncio
+async def test_chat_completion_returns_content(monkeypatch) -> None:
+    class FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {
+                "choices": [
+                    {"message": {"content": "整理后的结果"}}
+                ]
+            }
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            self._request = None
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+        async def post(self, url, **kwargs) -> FakeResponse:
+            self._request = (url, kwargs)
+            return FakeResponse()
+
+    captured: dict = {}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs) -> None:
+            self.client = FakeClient()
+
+        async def __aenter__(self):
+            return self.client
+
+        async def __aexit__(self, *args) -> None:
+            return None
+
+    monkeypatch.setattr(backend_module.httpx, "AsyncClient", FakeAsyncClient)
+    text = await backend_module._chat_completion(
+        base_url="https://api.deepseek.com",
+        api_key="sk-test",
+        model="deepseek-chat",
+        messages=[{"role": "user", "content": "hi"}],
+    )
+    assert text == "整理后的结果"

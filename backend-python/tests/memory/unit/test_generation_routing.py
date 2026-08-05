@@ -32,7 +32,7 @@ class MixedGenerationRepository:
                 kwargs["embedding_dimension"],
             )
         )
-        return RecallSnapshot(0, (), (), ())
+        return RecallSnapshot(0, (), ())
 
 
 class WordCounter:
@@ -53,7 +53,7 @@ def _request(project_id: str) -> MemorySearchRequest:
         project_id=project_id,
         workflow_task="continue",
         node=WorkflowNodeContext(id="node-a", role="builder", task="build"),
-        types=["semantic"],
+        types=["project"],
         max_tokens=100,
         available_input_tokens=1_000,
         target_model="gpt-4o",
@@ -78,6 +78,7 @@ async def test_mixed_projects_search_with_their_active_generation() -> None:
         registry,
         tokenizers=WordTokenizers(),
         now=lambda: datetime(2026, 7, 26, tzinfo=UTC),
+        mode="hybrid",
     )
 
     await service.search(_request("project-old"))
@@ -101,6 +102,7 @@ async def test_search_missing_generation_route_fails_closed() -> None:
             }
         ),
         tokenizers=WordTokenizers(),
+        mode="hybrid",
     )
 
     with pytest.raises(EmbeddingGenerationUnavailable):

@@ -67,7 +67,7 @@ def persist_candidate(
     authority_rank: int,
     source_authority_rank: int | None = None,
     source_authority_ranks: tuple[int, ...] | None = None,
-    memory_type: str = "semantic",
+    memory_type: str = "project",
     topic_key: str = "architecture.database.engine",
     persisted_execution_id: str | None = None,
     caller_execution_id: str | None = None,
@@ -356,17 +356,16 @@ def test_multi_source_hydration_uses_persisted_stable_order(
     with database.transaction() as connection:
         review = connection.execute(
             """
-            SELECT evidence
+            SELECT candidate_id
             FROM memory_review_items
             WHERE candidate_id = %s
             """,
             (candidate.id,),
         ).fetchone()
-    assert result.operation == "REVIEW"
-    assert review.evidence == [
-        str(candidate.source_ids[0]),
-        str(candidate.source_ids[1]),
-    ]
+    # 低权威来源（max=40 < project 阈值 60）静默忽略，不产生审核项
+    assert result.operation == "IGNORE"
+    assert result.version_id is None
+    assert review is None
 
 
 def test_missing_persisted_candidate_source_is_rejected(
@@ -618,7 +617,7 @@ def test_low_authority_source_cannot_be_forged_into_an_insert(
         relation="none",
     )
 
-    assert result.operation == "REVIEW"
+    assert result.operation == "IGNORE"
     assert result.version_id is None
 
 
@@ -647,7 +646,7 @@ def test_lower_authority_source_cannot_be_forged_into_supersede(
         second_job,
         content="Database is PostgreSQL",
         authority_rank=100,
-        source_authority_rank=60,
+        source_authority_rank=40,
     )
 
     result = commit_candidate(memory_repo,
@@ -662,7 +661,7 @@ def test_lower_authority_source_cannot_be_forged_into_supersede(
     old_version = memory_repo.get_version(
         first.version_id, first_job.user_id, first_job.project_id
     )
-    assert result.operation == "REVIEW"
+    assert result.operation == "IGNORE"
     assert entry.current_version_id == first.version_id
     assert old_version.valid_to is None
 
@@ -698,7 +697,7 @@ def test_commit_rejects_candidate_payload_changed_after_persistence(
         )
 
 
-def test_merge_adds_evidence_without_creating_a_duplicate_version(
+def test_equivalent_topic_is_overwritten_with_new_version(
     database, memory_repo: MemoryRepository
 ) -> None:
     first_job = create_claimed_job(database, execution_id="wf-merge-first")
@@ -720,7 +719,7 @@ def test_merge_adds_evidence_without_creating_a_duplicate_version(
         database,
         second_job,
         content="Database is PostgreSQL",
-        authority_rank=60,
+        authority_rank=80,
     )
 
     merged = commit_candidate(memory_repo,
@@ -729,25 +728,20 @@ def test_merge_adds_evidence_without_creating_a_duplicate_version(
         relation="equivalent",
     )
 
-    with database.transaction() as connection:
-        versions = connection.execute(
-            "SELECT count(*) AS count FROM memory_versions"
-        ).fetchone()
-        sources = connection.execute(
-            """
-            SELECT count(*) AS count
-            FROM memory_version_sources
-            WHERE version_id = %s
-            """,
-            (first.version_id,),
-        ).fetchone()
-    assert merged.version_id == first.version_id
+    # 同主题新信息直接覆盖：新版本顶上、旧版本归档（版本链保留历史）
+    old_version = memory_repo.get_version(
+        first.version_id, first_job.user_id, first_job.project_id
+    )
+    new_version = memory_repo.get_version(
+        merged.version_id, first_job.user_id, first_job.project_id
+    )
+    assert merged.version_id != first.version_id
     assert merged.project_revision == first.project_revision + 1
-    assert versions.count == 1
-    assert sources.count == 2
+    assert old_version.valid_to is not None
+    assert new_version.supersedes_version_id == first.version_id
 
 
-def test_equal_authority_dispute_marks_entry_and_creates_review(
+def test_equal_authority_conflict_is_overwritten_without_review(
     database, memory_repo: MemoryRepository
 ) -> None:
     first_job = create_claimed_job(
@@ -786,18 +780,17 @@ def test_equal_authority_dispute_marks_entry_and_creates_review(
     with database.transaction() as connection:
         review = connection.execute(
             """
-            SELECT candidate_id, current_version_id, status
+            SELECT candidate_id
             FROM memory_review_items
             WHERE candidate_id = %s
             """,
             (second_candidate.id,),
         ).fetchone()
+    # 同级矛盾直接覆盖（Claude Code 式），不再挂起审核
     assert disputed.project_revision == first.project_revision + 1
-    assert entry.status == "disputed"
-    assert entry.current_version_id == first.version_id
-    assert review.candidate_id == second_candidate.id
-    assert review.current_version_id == first.version_id
-    assert review.status == "pending"
+    assert entry.status == "active"
+    assert entry.current_version_id == disputed.version_id
+    assert review is None
 
 
 def test_job_completes_only_after_its_last_candidate_commits(
@@ -870,7 +863,7 @@ def test_low_authority_review_does_not_create_formal_memory(
         ).fetchone()
         review = connection.execute(
             """
-            SELECT status, reason
+            SELECT candidate_id
             FROM memory_review_items
             WHERE candidate_id = %s
             """,
@@ -886,8 +879,7 @@ def test_low_authority_review_does_not_create_formal_memory(
         ).fetchone()
     assert result.memory_id is None
     assert version_count.count == 0
-    assert review.status == "pending"
-    assert review.reason == "source_authority_below_activation_threshold"
+    assert review is None
     assert state.current_revision == 0
 
 
@@ -903,7 +895,7 @@ def test_episodic_identity_persists_and_retry_is_ignored_after_restart(
     first_candidate = persist_candidate(
         database,
         first_job,
-        memory_type="episodic",
+        memory_type="feedback",
         topic_key="episode.first-attempt",
         content="Workflow completed successfully",
         authority_rank=90,
@@ -927,7 +919,7 @@ def test_episodic_identity_persists_and_retry_is_ignored_after_restart(
     retry_candidate = persist_candidate(
         database,
         retry_job,
-        memory_type="episodic",
+        memory_type="feedback",
         topic_key="episode.changed-topic-after-restart",
         content="Workflow completed successfully",
         authority_rank=90,
@@ -966,7 +958,7 @@ def test_forged_episodic_execution_id_is_rejected(
     candidate = persist_candidate(
         database,
         job,
-        memory_type="episodic",
+        memory_type="feedback",
         topic_key="episode.forged",
         content="Workflow completed successfully",
         authority_rank=90,

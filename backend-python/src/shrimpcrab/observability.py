@@ -183,6 +183,25 @@ def configure_logging(
     )
 
 
+def configure_tracing() -> None:
+    """Install a local SDK provider when the host has not installed one.
+
+    Deployments that already configure OpenTelemetry keep their provider.  The
+    fallback provider is intentionally exporter-free but still creates valid
+    trace/span IDs, allowing durable workflow events to be correlated locally;
+    an OTLP exporter can be attached by the deployment without changing the
+    workflow code.
+    """
+
+    if trace.get_tracer_provider().__class__.__name__ != "ProxyTracerProvider":
+        return
+    try:
+        from opentelemetry.sdk.trace import TracerProvider  # noqa: PLC0415
+    except ImportError:  # pragma: no cover - optional in minimal installations
+        return
+    trace.set_tracer_provider(TracerProvider())
+
+
 class CorrelationIdMiddleware:
     """Bind one correlation ID and return it on every HTTP response."""
 

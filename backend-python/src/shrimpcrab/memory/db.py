@@ -98,7 +98,8 @@ def ensure_project_state(
         raise ValueError("default embedding generation must be positive")
     existing = connection.execute(
         """
-        SELECT current_revision, embedding_generation
+        SELECT current_revision, embedding_generation,
+               last_consolidated_at, consolidation_revision
         FROM project_memory_state
         WHERE user_id = %s AND project_id = %s
         """,
@@ -136,7 +137,8 @@ def ensure_project_state(
         )
     return connection.execute(
         """
-        SELECT current_revision, embedding_generation
+        SELECT current_revision, embedding_generation,
+               last_consolidated_at, consolidation_revision
         FROM project_memory_state
         WHERE user_id = %s AND project_id = %s
         """,

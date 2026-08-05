@@ -607,6 +607,55 @@ export async function createProject(data: ProjectInput): Promise<Project> {
   return payload.project;
 }
 
+export async function importProjectFromGit(data: {
+  name?: string;
+  description?: string;
+  icon?: string;
+  gitRemote: string;
+  gitBranch?: string;
+  teamIds?: string[];
+  agentIds?: string[];
+}): Promise<Project> {
+  const res = await fetch(`${API_BASE}/api/projects/import/git`, {
+    method: 'POST',
+    headers: {
+      ...getAuthHeaders(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || '导入 Git 项目失败');
+  }
+  return payload.project;
+}
+
+export async function importProjectFromFolder(data: {
+  name: string;
+  description?: string;
+  icon?: string;
+  files: Array<{ file: File; path: string }>;
+}): Promise<Project> {
+  const formData = new FormData();
+  formData.set('name', data.name);
+  formData.set('description', data.description || '');
+  formData.set('icon', data.icon || '/project-icons/folder-blue.svg');
+  for (const item of data.files) {
+    formData.append('files', item.file, item.path);
+  }
+  const res = await fetch(`${API_BASE}/api/projects/import/folder`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData,
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || '导入本地项目失败');
+  }
+  return payload.project;
+}
+
 export async function updateProject(projectId: string, data: Partial<ProjectInput>): Promise<Project> {
   const headers = {
     ...getAuthHeaders(),
@@ -940,6 +989,50 @@ export async function cancelWorkflowExecution(executionId: string): Promise<Work
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(payload.message || '取消 Workflow 执行失败');
+  }
+  return payload.execution;
+}
+
+export async function pauseWorkflowExecution(executionId: string): Promise<WorkflowExecution> {
+  const res = await fetch(`${API_BASE}/api/workflows/executions/${executionId}/pause`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || '暂停 Workflow 执行失败');
+  }
+  return payload.execution;
+}
+
+export async function resumeWorkflowExecution(executionId: string): Promise<WorkflowExecution> {
+  const res = await fetch(`${API_BASE}/api/workflows/executions/${executionId}/resume`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || '恢复 Workflow 执行失败');
+  }
+  return payload.execution;
+}
+
+export async function respondToWorkflowInterrupt(
+  executionId: string,
+  interruptId: string,
+  response: { approved: boolean; comment?: string }
+): Promise<WorkflowExecution> {
+  const res = await fetch(
+    `${API_BASE}/api/workflows/executions/${executionId}/interrupts/${interruptId}/respond`,
+    {
+      method: 'POST',
+      headers: { ...getAuthHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(response),
+    }
+  );
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.message || '响应审批请求失败');
   }
   return payload.execution;
 }

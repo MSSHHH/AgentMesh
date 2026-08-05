@@ -1,0 +1,30 @@
+{
+  "version": "1",
+  "team": "84d5399757144ad98839e19c2e872489",
+  "cases": [
+    {
+      "id": "greeting",
+      "task": "你好",
+      "rubrics": [
+        {
+          "id": "user_facing",
+          "text": "回复是直接面向用户的最终答复，而不是 Agent 之间的内部对话或确认语。"
+        },
+        {
+          "id": "asks_for_task",
+          "text": "当用户没有给出具体任务时，回复应主动询问用户需要做什么。"
+        }
+      ]
+    },
+    {
+      "id": "hello_ok",
+      "task": "请写一句话：OK",
+      "rubrics": [
+        {
+          "id": "fulfills_task",
+          "text": "回复完成了用户要求：应包含 OK 或等价的确认内容。"
+        }
+      ]
+    }
+  ]
+}

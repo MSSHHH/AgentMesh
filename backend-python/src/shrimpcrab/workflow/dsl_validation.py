@@ -136,6 +136,41 @@ def _validate_raw(document: Mapping[str, Any]) -> list[DslIssue]:
                     node_id,
                 )
             )
+    for node in nodes:
+        if not isinstance(node, Mapping) or node.get("type") != "approval":
+            continue
+        node_id = str(node.get("id", ""))
+        prompt = node.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            issues.append(
+                DslIssue(
+                    "approval_missing_prompt",
+                    "approval requires a non-empty prompt",
+                    node_id,
+                )
+            )
+        branches = [
+            edge.get("branch")
+            for edge in edges
+            if isinstance(edge, Mapping)
+            and str(edge.get("from", "")) == node_id
+        ]
+        if branches.count("approved") != 1:
+            issues.append(
+                DslIssue(
+                    "approval_missing_approved",
+                    "approval requires exactly one approved branch",
+                    node_id,
+                )
+            )
+        if branches.count("rejected") != 1:
+            issues.append(
+                DslIssue(
+                    "approval_missing_rejected",
+                    "approval requires exactly one rejected branch",
+                    node_id,
+                )
+            )
     if isinstance(entry, str):
         raw_reachable: set[str] = set()
         queue = deque([entry])
@@ -191,11 +226,14 @@ def _validate_graph(model: WorkflowDsl) -> list[DslIssue]:
         outgoing[source].append(edge)
         incoming[target].append(edge)
         source_node = nodes[source]
-        if edge.branch is not None and source_node.type != "condition":
+        if (
+            edge.branch is not None
+            and source_node.type not in {"condition", "approval"}
+        ):
             issues.append(
                 DslIssue(
                     "branch_source_not_condition",
-                    "branch labels are valid only on condition edges",
+                    "branch labels are valid only on condition or approval edges",
                     source,
                     str(edge.id),
                 )

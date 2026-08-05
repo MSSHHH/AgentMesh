@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shrimpcrab.agents.backend import ProcessAgentBackend
-from shrimpcrab.api.agent_routes import create_agent_router
+from shrimpcrab.api.agent_routes import create_agent_router, create_skills_router
 from shrimpcrab.api.architecture_routes import create_architecture_router
 from shrimpcrab.api.auth_routes import create_auth_router
 from shrimpcrab.api.conversation_routes import create_conversation_router
@@ -31,9 +31,11 @@ from shrimpcrab.api.upload_routes import create_upload_router
 from shrimpcrab.api.workflow_routes import create_workflow_router
 from shrimpcrab.api.workflow_socket import create_workflow_socket_router
 from shrimpcrab.config import Settings, load_settings
+from shrimpcrab.integrations.feishu_gateway import FeishuGatewayService
 from shrimpcrab.memory.bridge import MemoryWorkerService
+from shrimpcrab.memory.config import Settings as ProjectMemorySettings
 from shrimpcrab.memory.gateway import DurableMemoryJobPublisher, MemoryGateway
-from shrimpcrab.memory.shared import LazyMemoryRetrieval
+from shrimpcrab.memory.shared import LazyMemoryRetrieval, settings_from_backend
 from shrimpcrab.observability import CorrelationIdMiddleware
 from shrimpcrab.persistence.database import Database
 from shrimpcrab.platform_metrics import install_platform_metrics
@@ -59,11 +61,7 @@ def create_role_app(
     start_background_workers = runtime is None
     resolved_runtime = runtime or RoleRuntime(
         role,
-        probes=(
-            (DependencyProbe("postgresql", database.ping),)
-            if database is not None
-            else ()
-        ),
+        probes=((DependencyProbe("postgresql", database.ping),) if database is not None else ()),
         shutdown_timeout_seconds=(
             resolved_settings.web.graceful_shutdown_seconds
             if role is Role.WEB
@@ -78,13 +76,22 @@ def create_role_app(
         else LocalStore(resolved_settings.storage.local_root)
     )
     lazy_memory = LazyMemoryRetrieval(resolved_settings) if database is not None else None
+    memory_project_settings = settings_from_backend(resolved_settings, ProjectMemorySettings())
+    selector_budget = (
+        memory_project_settings.selector_timeout_seconds + 1.0
+        if memory_project_settings.selector_enabled
+        else 0.0
+    )
     memory_gateway = (
         MemoryGateway(
             lazy_memory,
             DurableMemoryJobPublisher(database),
             enabled=resolved_settings.memory.enabled,
             retrieval_timeout_seconds=(
-                resolved_settings.memory.retrieval_timeout_ms / 1000
+                max(
+                    resolved_settings.memory.retrieval_timeout_ms / 1000,
+                    selector_budget,
+                )
             ),
             enqueue_timeout_seconds=resolved_settings.memory.enqueue_timeout_ms / 1000,
             retrieval_limit=resolved_settings.memory.retrieval_limit,
@@ -107,6 +114,16 @@ def create_role_app(
             lease_seconds=resolved_settings.worker.lease_seconds,
             heartbeat_seconds=resolved_settings.worker.heartbeat_seconds,
             poll_interval_seconds=resolved_settings.worker.poll_interval_seconds,
+            encryption_settings=resolved_settings.encryption,
+        )
+        if role is Role.WORKFLOW_WORKER and database is not None
+        else None
+    )
+    feishu_gateway = (
+        FeishuGatewayService(
+            database,
+            encryption_settings=resolved_settings.encryption,
+            feishu_settings=resolved_settings.feishu,
         )
         if role is Role.WORKFLOW_WORKER and database is not None
         else None
@@ -116,6 +133,7 @@ def create_role_app(
         if role is Role.MEMORY_WORKER and database is not None
         else None
     )
+
     async def session_dependency() -> AsyncIterator[AsyncSession]:
         if database is None:
             raise RuntimeError("database sessions are only available to the web role")
@@ -126,9 +144,12 @@ def create_role_app(
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         await resolved_runtime.startup()
         worker_task: asyncio.Task[None] | None = None
+        gateway_task: asyncio.Task[None] | None = None
         if workflow_worker is not None and start_background_workers:
             await workflow_worker.recover_expired()
             worker_task = asyncio.create_task(workflow_worker.run())
+            if feishu_gateway is not None:
+                gateway_task = asyncio.create_task(feishu_gateway.run())
         if memory_worker is not None and start_background_workers:
             await memory_worker.start()
             worker_task = asyncio.create_task(memory_worker.run())
@@ -137,12 +158,20 @@ def create_role_app(
         finally:
             if workflow_worker is not None:
                 workflow_worker.stop()
+            if feishu_gateway is not None:
+                feishu_gateway.stop()
             if memory_worker is not None:
                 memory_worker.stop()
             if worker_task is not None:
                 worker_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await worker_task
+            if gateway_task is not None:
+                gateway_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await gateway_task
+            if feishu_gateway is not None:
+                await feishu_gateway.close()
             await resolved_runtime.shutdown()
             if database is not None:
                 await database.dispose()
@@ -161,12 +190,16 @@ def create_role_app(
     app.state.settings = resolved_settings
     app.state.runtime = resolved_runtime
     app.state.database = database
+    app.state.feishu_gateway = feishu_gateway
     app.add_middleware(CorrelationIdMiddleware)
     install_platform_metrics(app, database=database, role=role.value)
     if role is Role.WEB:
         app.add_middleware(
             RequestBodyLimitMiddleware,
             max_bytes=resolved_settings.limits.request_body_bytes,
+            path_limits={
+                "/api/projects/import/folder": resolved_settings.limits.upload_bytes,
+            },
         )
         app.add_middleware(
             CORSMiddleware,
@@ -184,6 +217,14 @@ def create_role_app(
         )
         app.include_router(
             create_agent_router(
+                session_dependency,
+                jwt_settings=resolved_settings.jwt,
+                artifacts=artifacts,
+                max_upload_bytes=resolved_settings.limits.upload_bytes,
+            )
+        )
+        app.include_router(
+            create_skills_router(
                 session_dependency,
                 jwt_settings=resolved_settings.jwt,
                 artifacts=artifacts,
@@ -227,6 +268,9 @@ def create_role_app(
                 jwt_settings=resolved_settings.jwt,
                 artifacts=artifacts,
                 memory_gateway=memory_gateway,
+                max_upload_bytes=resolved_settings.limits.upload_bytes,
+                max_import_entries=resolved_settings.limits.project_import_entries,
+                import_timeout_seconds=resolved_settings.limits.project_import_timeout_seconds,
             )
         )
         app.include_router(
@@ -254,11 +298,10 @@ def create_role_app(
                 session_dependency,
                 jwt_settings=resolved_settings.jwt,
                 encryption_settings=resolved_settings.encryption,
+                database=database,
             )
         )
-        app.include_router(
-            create_profile_router(Path(__file__).resolve().parents[2])
-        )
+        app.include_router(create_profile_router(Path(__file__).resolve().parents[2]))
         app.include_router(
             create_internal_memory_router(
                 session_dependency,
@@ -340,6 +383,14 @@ def create_role_app(
                 ],
             },
         )
+
+    if role is Role.WORKFLOW_WORKER:
+
+        @app.get("/health/feishu", tags=["health"])
+        async def feishu_health() -> dict[str, object]:
+            if feishu_gateway is None:
+                return {"enabled": False, "connections": []}
+            return await feishu_gateway.snapshot()
 
     return app
 

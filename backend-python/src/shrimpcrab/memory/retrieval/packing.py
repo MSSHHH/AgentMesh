@@ -18,9 +18,10 @@ from shrimpcrab.memory.retrieval.rerank import RankedCandidate
 MAX_MEMORY_TOKENS = 4_000
 MAX_ITEM_SHARE = 0.40
 TYPE_ORDER: tuple[MemoryType, ...] = (
-    "procedural",
-    "semantic",
-    "episodic",
+    "user",
+    "project",
+    "reference",
+    "feedback",
 )
 
 
@@ -160,6 +161,8 @@ def build_packable_memory(
         memory_id=candidate.memory_id,
         version_id=candidate.version_id,
         type=candidate.type,
+        description=candidate.description,
+        valid_from=candidate.valid_from,
         content=candidate.content,
         score=ranked.score,
         score_breakdown=ranked.breakdown,
@@ -193,6 +196,11 @@ def render_memory_envelope(ranked: RankedCandidate) -> str:
             f"Memory ID: {candidate.memory_id}",
             f"Version ID: {candidate.version_id}",
             f"Type: {candidate.type}",
+            *(
+                [f"Description: {candidate.description}"]
+                if candidate.description
+                else []
+            ),
             f"Authority: {candidate.authority_rank}",
             f"Valid as of: {candidate.valid_from.isoformat()}",
             f"Content: {candidate.content}",
@@ -205,38 +213,40 @@ def render_memory_envelope(ranked: RankedCandidate) -> str:
 
 def pack_results(
     *,
-    procedural: Sequence[PackableMemory],
-    semantic: Sequence[PackableMemory],
-    episodic: Sequence[PackableMemory],
+    user: Sequence[PackableMemory],
+    project: Sequence[PackableMemory],
+    reference: Sequence[PackableMemory],
+    feedback: Sequence[PackableMemory],
     max_tokens: int,
 ) -> PackedResults:
-    """Pack complete versions using 25/55/20 quotas and safe borrowing.
+    """Pack complete versions using 15/45/20/20 quotas and safe borrowing.
 
     A type donates unused base quota only after all its eligible memories
     fit. A type with a memory that did not fit keeps its unused quota, so
     an oversized item cannot defeat the intended split. Donated quota is
-    then shared by remaining Semantic and Episodic memories in
-    deterministic diversity order. Procedural Memory may donate quota but
-    never exceeds its 25% safety allocation.
+    then shared by remaining memories in deterministic diversity order.
     """
 
     if max_tokens < 0:
         raise ValueError("max tokens must be nonnegative")
     budget = min(MAX_MEMORY_TOKENS, max_tokens)
     base_quota: dict[MemoryType, int] = {
-        "procedural": int(budget * 0.25),
-        "episodic": int(budget * 0.20),
-        "semantic": (
+        "user": int(budget * 0.15),
+        "reference": int(budget * 0.20),
+        "feedback": int(budget * 0.20),
+        "project": (
             budget
-            - int(budget * 0.25)
+            - int(budget * 0.15)
+            - int(budget * 0.20)
             - int(budget * 0.20)
         ),
     }
     cap = int(budget * MAX_ITEM_SHARE)
     by_input: dict[MemoryType, Sequence[PackableMemory]] = {
-        "procedural": procedural,
-        "semantic": semantic,
-        "episodic": episodic,
+        "user": user,
+        "project": project,
+        "reference": reference,
+        "feedback": feedback,
     }
     ordered: dict[MemoryType, list[PackableMemory]] = {
         type_: _diversify(
@@ -275,7 +285,7 @@ def pack_results(
             (
                 (position, item)
                 for type_ in TYPE_ORDER
-                if type_ != "procedural" and remaining[type_]
+                if remaining[type_]
                 for position, item in enumerate(remaining[type_])
             ),
             key=lambda positioned: (

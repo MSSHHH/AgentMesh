@@ -1,5 +1,6 @@
 """Ownership-scoped Agent, cave, configuration, and adoption routes."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -18,6 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shrimpcrab.api.dependencies import BearerPrincipal
 from shrimpcrab.api.models import ApiModel
 from shrimpcrab.api.transfers import TransferService
+from shrimpcrab.agents.a2a_client import (
+    A2AError,
+    fetch_agent_card,
+    validate_endpoint,
+)
 from shrimpcrab.config import JwtSettings
 from shrimpcrab.persistence.control_plane import (
     Agent,
@@ -25,6 +31,7 @@ from shrimpcrab.persistence.control_plane import (
     MarketAgent,
     MarketAgentVersion,
     Provider,
+    Skill,
 )
 from shrimpcrab.principal import Principal
 from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
@@ -72,6 +79,17 @@ class AdoptAgentRequest(ApiModel):
         "opencode",
         "hermes",
     ] = "openclaw"
+
+
+class RegisterA2AAgentRequest(ApiModel):
+    endpoint: str = Field(min_length=1)
+    api_key: str | None = Field(default=None, max_length=2000)
+    name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class AddSkillReferenceRequest(ApiModel):
+    skill_id: str = Field(min_length=1, max_length=64)
 
 
 class CaveRequest(ApiModel):
@@ -188,6 +206,51 @@ def create_agent_router(
                 )
             )
         }
+
+    @router.post("/register-a2a", status_code=status.HTTP_201_CREATED)
+    async def register_a2a_agent(
+        request: RegisterA2AAgentRequest,
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        """Register a user-owned remote A2A agent (BYO via ADK 2.0)."""
+
+        try:
+            endpoint = validate_endpoint(request.endpoint)
+            card = await asyncio.to_thread(
+                fetch_agent_card,
+                endpoint,
+                api_key=request.api_key,
+            )
+        except A2AError as error:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"A2A AgentCard 校验失败：{error}",
+            ) from error
+        name = (request.name or card.name).strip()[:200]
+        description = (request.description or card.description).strip()[:2000]
+        config: dict[str, Any] = {"endpoint": endpoint}
+        if request.api_key:
+            config["apiKey"] = request.api_key
+        agent = await _create_agent(
+            session,
+            principal,
+            CreateAgentRequest(
+                name=name or "A2A Agent",
+                description=description,
+                tags=["a2a"],
+                manifest={
+                    "platform": "a2a",
+                    "config": config,
+                    "agentCard": {
+                        "name": card.name,
+                        "description": card.description,
+                        "capabilities": card.capabilities,
+                    },
+                },
+            ),
+        )
+        return {"agent": _agent_view(agent)}
 
     @router.get("")
     async def list_agents(
@@ -501,6 +564,69 @@ def create_agent_router(
         await session.flush()
         return {"success": True, "skill": item, "skills": skills}
 
+    @router.post("/{agent_id}/skills/reference", status_code=status.HTTP_201_CREATED)
+    async def add_skill_reference(
+        agent_id: str,
+        request: AddSkillReferenceRequest,
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        row = await _owned_agent(session, principal, agent_id)
+        library_skill = await session.scalar(
+            select(Skill).where(
+                Skill.id == request.skill_id,
+                Skill.user_id == principal.user_id,
+            )
+        )
+        if library_skill is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "技能库中没有该技能")
+        manifest = dict(row.manifest)
+        skills_value = manifest.get("skills", [])
+        skills = list(skills_value) if isinstance(skills_value, list) else []
+        for entry in skills:
+            if (
+                isinstance(entry, dict)
+                and str(entry.get("skillId", "")) == request.skill_id
+            ):
+                raise HTTPException(status.HTTP_409_CONFLICT, "该技能已挂载")
+        skills.append(
+            {
+                "skillId": library_skill.id,
+                "name": library_skill.name,
+                "description": library_skill.description,
+            }
+        )
+        manifest["skills"] = skills
+        row.manifest = manifest
+        row.updated_at = datetime.now(UTC)
+        await session.flush()
+        return {"success": True, "skills": skills}
+
+    @router.delete("/{agent_id}/skills/reference/{skill_id}")
+    async def remove_skill_reference(
+        agent_id: str,
+        skill_id: str,
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        row = await _owned_agent(session, principal, agent_id)
+        manifest = dict(row.manifest)
+        skills_value = manifest.get("skills", [])
+        skills = list(skills_value) if isinstance(skills_value, list) else []
+        remaining = [
+            entry
+            for entry in skills
+            if not (
+                isinstance(entry, dict)
+                and str(entry.get("skillId", "")) == skill_id
+            )
+        ]
+        manifest["skills"] = remaining
+        row.manifest = manifest
+        row.updated_at = datetime.now(UTC)
+        await session.flush()
+        return {"success": True, "skills": remaining}
+
     @router.post("/{agent_id}/test")
     async def test_agent(
         agent_id: str,
@@ -770,3 +896,140 @@ def _identity_from_key(value: str) -> ObjectIdentity:
         object_id=parts[2],
         version=version,
     )
+
+
+def create_skills_router(
+    session_dependency: SessionDependency,
+    *,
+    jwt_settings: JwtSettings,
+    artifacts: ArtifactStore | None,
+    max_upload_bytes: int,
+) -> APIRouter:
+    """User-scoped skill library: reusable SKILL.md / zip assets that agents
+    reference by id."""
+
+    authenticate = BearerPrincipal(jwt_settings)
+    router = APIRouter(prefix="/api/skills", tags=["skills"])
+
+    @router.get("")
+    async def list_skills(
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        rows = list(
+            (
+                await session.scalars(
+                    select(Skill)
+                    .where(Skill.user_id == principal.user_id)
+                    .order_by(Skill.updated_at.desc(), Skill.id)
+                )
+            ).all()
+        )
+        return {
+            "skills": [
+                {
+                    "id": row.id,
+                    "name": row.name,
+                    "description": row.description,
+                    "filename": row.filename,
+                    "size": row.size,
+                    "archive": row.archive,
+                    "version": row.version,
+                    "createdAt": row.created_at.isoformat(),
+                    "updatedAt": row.updated_at.isoformat(),
+                }
+                for row in rows
+            ]
+        }
+
+    @router.post("", status_code=status.HTTP_201_CREATED)
+    async def upload_skill(
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+        skill: Annotated[UploadFile, File()],
+        name: Annotated[str | None, Form()] = None,
+        description: Annotated[str | None, Form()] = None,
+    ) -> dict[str, Any]:
+        if artifacts is None:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "对象存储不可用")
+        filename = _safe_name(skill.filename or "SKILL.md")
+        extension = filename.rsplit(".", 1)[-1].lower()
+        if extension not in {"md", "zip"}:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Please upload a SKILL.md, .md, or .zip file",
+            )
+        content = await _bounded_upload(skill, max_upload_bytes)
+        if extension == "zip":
+            try:
+                TransferService(
+                    artifacts,
+                    max_upload_bytes=max_upload_bytes,
+                    max_archive_entries=1_000,
+                    max_archive_uncompressed_bytes=max_upload_bytes,
+                ).inspect_zip(content)
+            except (ValueError, UnsafePathError) as error:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"不安全或无效的技能压缩包: {error}",
+                ) from error
+        metadata = await artifacts.put(
+            principal,
+            namespace="skill-library",
+            content=content,
+            content_type=skill.content_type or "application/octet-stream",
+        )
+        record = Skill(
+            id=uuid.uuid4().hex,
+            user_id=principal.user_id,
+            name=(name or filename.rsplit(".", 1)[0]).strip()[:200],
+            description=(description or "").strip(),
+            filename=filename,
+            object_key=metadata.identity.object_key,
+            size=len(content),
+            archive=extension == "zip",
+            version=1,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+        session.add(record)
+        await session.flush()
+        return {
+            "success": True,
+            "skill": {
+                "id": record.id,
+                "name": record.name,
+                "description": record.description,
+                "filename": record.filename,
+                "size": record.size,
+                "archive": record.archive,
+                "version": record.version,
+            },
+        }
+
+    @router.delete("/{skill_id}")
+    async def delete_skill(
+        skill_id: str,
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, bool]:
+        row = await session.scalar(
+            select(Skill).where(
+                Skill.id == skill_id,
+                Skill.user_id == principal.user_id,
+            )
+        )
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "技能不存在")
+        if artifacts is not None:
+            try:
+                await artifacts.tombstone(
+                    principal, _identity_from_key(row.object_key)
+                )
+            except Exception:  # noqa: BLE001 - 对象清理失败不阻塞删除记录
+                pass
+        await session.delete(row)
+        await session.flush()
+        return {"success": True}
+
+    return router

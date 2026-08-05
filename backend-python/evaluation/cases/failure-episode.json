@@ -11,7 +11,7 @@
       "status": "active",
       "tokenCount": 112,
       "topic": "failure.embedding.dimension",
-      "type": "episodic",
+      "type": "feedback",
       "userId": "eval-user-failure",
       "versionId": "memv-failure-vector-dimension-v1"
     },
@@ -25,7 +25,7 @@
       "status": "active",
       "tokenCount": 95,
       "topic": "failure.frontend.css",
-      "type": "episodic",
+      "type": "feedback",
       "userId": "eval-user-failure",
       "versionId": "memv-failure-unrelated-css-v1"
     }

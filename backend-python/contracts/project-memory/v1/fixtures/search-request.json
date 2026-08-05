@@ -8,7 +8,7 @@
     "task": "Create the persistence layer"
   },
   "upstreamSummary": "Architecture review selected PostgreSQL.",
-  "types": ["semantic", "episodic", "procedural"],
+  "types": ["user", "project", "reference", "feedback"],
   "maxTokens": 4000,
   "availableInputTokens": 20000,
   "targetModel": "gpt-4o-mini"

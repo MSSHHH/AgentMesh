@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import os
 import uuid
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shrimpcrab.api.dependencies import BearerPrincipal
 from shrimpcrab.api.models import ApiModel
 from shrimpcrab.config import EncryptionSettings, JwtSettings
+from shrimpcrab.integrations.feishu import FeishuWorkflowBridge
 from shrimpcrab.persistence.control_plane import Agent, Integration, Team
 from shrimpcrab.persistence.crypto import EncryptedEnvelope, EnvelopeCipher
 from shrimpcrab.principal import Principal
@@ -28,6 +30,8 @@ class FeishuConfigRequest(ApiModel):
     app_secret: str = Field(min_length=1)
     chat_id: str | None = None
     verification_token: str | None = None
+    encrypt_key: str | None = None
+    # Kept for compatibility with the existing UI and legacy webhook setup.
     webhook_secret: str | None = None
 
 
@@ -36,10 +40,12 @@ def create_integration_router(
     *,
     jwt_settings: JwtSettings,
     encryption_settings: EncryptionSettings,
+    database: Any | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/integrations", tags=["integrations"])
     authenticate = BearerPrincipal(jwt_settings)
     cipher = _cipher(encryption_settings)
+    feishu_bridge = FeishuWorkflowBridge(database, encryption_settings)
 
     @router.get("/feishu/webhook/{scope}/{subject_id}")
     async def webhook_info(
@@ -60,14 +66,22 @@ def create_integration_router(
             context=_context(row, "verification-token"),
         )
         callback_token = token or row.id
-        base = str(request.base_url).rstrip("/")
+        base = (
+            os.getenv("FEISHU_PUBLIC_BASE_URL", "").strip() or str(request.base_url).rstrip("/")
+        ).rstrip("/")
         return {
             "integration": {
                 **_view(row),
                 "webhookUrl": (
-                    f"{base}/api/integrations/feishu/{scope}/{subject_id}/"
-                    f"{callback_token}"
+                    f"{base}/api/integrations/feishu/{scope}/{subject_id}/{callback_token}"
                 ),
+                "envStatus": {
+                    "publicBackendConfigured": bool(
+                        os.getenv("FEISHU_PUBLIC_BASE_URL", "").strip()
+                    ),
+                    "websocketDefault": True,
+                },
+                "connectionMode": "websocket",
             }
         }
 
@@ -95,9 +109,7 @@ def create_integration_router(
     ) -> dict[str, Any]:
         scope = _scope(scope)
         await _owned_subject(session, principal, scope, subject_id)
-        row = await _integration(
-            session, principal.user_id, scope, subject_id, lock=True
-        )
+        row = await _integration(session, principal.user_id, scope, subject_id, lock=True)
         now = datetime.now(UTC)
         if row is None:
             row = Integration(
@@ -127,7 +139,7 @@ def create_integration_router(
         )
         row.encrypted_webhook_secret = _encrypt_optional(
             cipher,
-            body.webhook_secret,
+            body.encrypt_key or body.webhook_secret,
             context=_context(row, "webhook-secret"),
         )
         row.credential_key_id = encryption_settings.active_key_id
@@ -179,17 +191,18 @@ def create_integration_router(
         payload: dict[str, Any],
         session: Annotated[AsyncSession, Depends(session_dependency)],
     ) -> dict[str, Any]:
-        scope = _scope(scope)
-        await _callback_integration(session, cipher, scope, subject_id, token)
-        challenge = payload.get("challenge")
-        if isinstance(challenge, str):
-            return {"challenge": challenge}
-        event = payload.get("event", {})
-        event_id = ""
-        if isinstance(event, dict):
-            value = event.get("event_id") or event.get("message", {}).get("message_id")
-            event_id = str(value or "")
-        return {"ok": True, "accepted": True, "eventId": event_id}
+        try:
+            return await feishu_bridge.accept_callback(
+                session,
+                scope=scope,
+                subject_id=subject_id,
+                token=token,
+                payload=payload,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     return router
 
@@ -262,11 +275,14 @@ async def _callback_integration(
     )
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "飞书接入不存在")
-    expected = _decrypt_optional(
-        cipher,
-        row.encrypted_verification_token,
-        context=_context(row, "verification-token"),
-    ) or row.id
+    expected = (
+        _decrypt_optional(
+            cipher,
+            row.encrypted_verification_token,
+            context=_context(row, "verification-token"),
+        )
+        or row.id
+    )
     if not hmac.compare_digest(expected, token):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "无效的回调令牌")
     return row
@@ -276,17 +292,13 @@ def _context(row: Integration, field: str) -> str:
     return f"integration:{row.user_id}:{row.id}:{field}"
 
 
-def _encrypt_optional(
-    cipher: EnvelopeCipher, value: str | None, *, context: str
-) -> bytes | None:
+def _encrypt_optional(cipher: EnvelopeCipher, value: str | None, *, context: str) -> bytes | None:
     if not value:
         return None
     return cipher.encrypt(value.encode(), context=context).to_bytes()
 
 
-def _decrypt_optional(
-    cipher: EnvelopeCipher, value: bytes | None, *, context: str
-) -> str | None:
+def _decrypt_optional(cipher: EnvelopeCipher, value: bytes | None, *, context: str) -> str | None:
     if value is None:
         return None
     with cipher.decrypt(EncryptedEnvelope.from_bytes(value), context=context) as secret:
@@ -302,6 +314,7 @@ def _view(row: Integration) -> dict[str, Any]:
         "appSecretMasked": "••••••••",
         "chatId": row.chat_id,
         "enabled": row.enabled,
+        "connectionMode": "websocket",
         "createdAt": row.created_at.isoformat(),
         "updatedAt": row.updated_at.isoformat(),
     }

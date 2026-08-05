@@ -4,7 +4,7 @@ from shrimpcrab.memory.domain.models import MemoryCandidate, MemoryVersion
 
 def candidate_of(
     *,
-    memory_type: str = "semantic",
+    memory_type: str = "project",
     content: str = "Database is PostgreSQL",
     authority_rank: int = 80,
     confidence: float = 0.9,
@@ -35,12 +35,12 @@ def version_of(
     )
 
 
-def test_agent_claim_cannot_activate_semantic_memory() -> None:
+def test_low_authority_source_is_ignored() -> None:
     candidate = candidate_of(authority_rank=40, confidence=0.99)
 
     decision = decide_candidate(candidate, current=None)
 
-    assert decision.operation == "REVIEW"
+    assert decision.operation == "IGNORE"
     assert decision.reason == "source_authority_below_activation_threshold"
 
 
@@ -53,12 +53,12 @@ def test_authoritative_new_topic_is_inserted() -> None:
     assert decision.reason == "new_grounded_topic"
 
 
-def test_procedure_below_formal_document_authority_requires_review() -> None:
-    candidate = candidate_of(memory_type="procedural", authority_rank=79)
+def test_reference_below_verified_authority_is_ignored() -> None:
+    candidate = candidate_of(memory_type="reference", authority_rank=69)
 
     decision = decide_candidate(candidate, current=None)
 
-    assert decision.operation == "REVIEW"
+    assert decision.operation == "IGNORE"
 
 
 def test_higher_authority_conflict_supersedes() -> None:
@@ -72,10 +72,10 @@ def test_higher_authority_conflict_supersedes() -> None:
     )
 
     assert decision.operation == "SUPERSEDE"
-    assert decision.reason == "higher_authority_contradiction"
+    assert decision.reason == "claude_code_style_overwrite"
 
 
-def test_equal_authority_conflict_is_disputed() -> None:
+def test_equal_authority_conflict_is_overwritten() -> None:
     current = version_of(authority_rank=80)
     candidate = candidate_of(authority_rank=80)
 
@@ -83,10 +83,10 @@ def test_equal_authority_conflict_is_disputed() -> None:
         candidate, current=current, relation="contradicts"
     )
 
-    assert decision.operation == "DISPUTE"
+    assert decision.operation == "SUPERSEDE"
 
 
-def test_lower_authority_conflict_requires_review() -> None:
+def test_lower_authority_conflict_is_ignored() -> None:
     current = version_of(authority_rank=90)
     candidate = candidate_of(authority_rank=80)
 
@@ -94,34 +94,36 @@ def test_lower_authority_conflict_requires_review() -> None:
         candidate, current=current, relation="contradicts"
     )
 
-    assert decision.operation == "REVIEW"
-    assert decision.reason == "lower_authority_contradiction"
+    assert decision.operation == "IGNORE"
+    assert decision.reason == "lower_authority_does_not_overwrite"
 
 
-def test_consistent_evidence_merges_without_a_new_topic() -> None:
+def test_lower_authority_consistent_evidence_is_ignored() -> None:
     decision = decide_candidate(
         candidate_of(),
         current=version_of(authority_rank=90),
         relation="supports",
     )
 
-    assert decision.operation == "MERGE"
+    assert decision.operation == "IGNORE"
+    assert decision.reason == "lower_authority_does_not_overwrite"
 
 
-def test_equivalent_evidence_merges_without_a_new_topic() -> None:
+def test_lower_authority_equivalent_evidence_is_ignored() -> None:
     decision = decide_candidate(
         candidate_of(),
         current=version_of(authority_rank=90),
         relation="equivalent",
     )
 
-    assert decision.operation == "MERGE"
+    assert decision.operation == "IGNORE"
+    assert decision.reason == "lower_authority_does_not_overwrite"
 
 
-def test_duplicate_execution_episode_is_ignored() -> None:
+def test_duplicate_execution_feedback_is_ignored() -> None:
     execution_id = "wf-123"
     candidate = candidate_of(
-        memory_type="episodic",
+        memory_type="feedback",
         authority_rank=90,
         execution_id=execution_id,
     )
@@ -135,13 +137,13 @@ def test_duplicate_execution_episode_is_ignored() -> None:
     )
 
     assert decision.operation == "IGNORE"
-    assert decision.reason == "duplicate_execution_episode"
+    assert decision.reason == "duplicate_execution_feedback"
 
 
-def test_duplicate_episode_is_ignored_before_authority_review() -> None:
+def test_duplicate_feedback_is_ignored_before_authority_review() -> None:
     execution_id = "wf-low-authority-duplicate"
     candidate = candidate_of(
-        memory_type="episodic",
+        memory_type="feedback",
         authority_rank=40,
         execution_id=execution_id,
     )

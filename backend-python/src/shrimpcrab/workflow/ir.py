@@ -12,7 +12,7 @@ from shrimpcrab.api.workflow_models import WorkflowDsl
 @dataclass(frozen=True, slots=True)
 class IRNode:
     id: str
-    type: Literal["start", "agent", "condition", "end"]
+    type: Literal["start", "agent", "condition", "approval", "end"]
     label: str
     config: tuple[tuple[str, Any], ...] = ()
 
@@ -22,7 +22,7 @@ class IREdge:
     id: str
     source: str
     target: str
-    branch: Literal["yes", "no"] | None = None
+    branch: Literal["yes", "no", "approved", "rejected"] | None = None
 
 
 @dataclass(frozen=True, slots=True)

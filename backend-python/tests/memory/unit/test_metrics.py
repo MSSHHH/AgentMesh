@@ -28,7 +28,7 @@ def test_required_operational_metrics_are_exported() -> None:
     metrics.search_duration.labels(status="success").observe(0.04)
     metrics.search_degraded.labels(error_class="timeout").inc()
     metrics.candidates.labels(
-        operation="insert", memory_type="semantic"
+        operation="insert", memory_type="project"
     ).inc()
 
     exposition = registry.render()

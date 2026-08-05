@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "team": "84d5399757144ad98839e19c2e872489",
+  "dslFile": "workflow_approval.dsl.json",
+  "description": "审批节点流程专用评测集：验证中断→自动批准→完成，以及最终输出面向用户。流程完成由评测运行器保证（自动批准审批中断），故不设动作类标准。运行时用 --dsl-file evaluation/workflow_approval.dsl.json。",
+  "cases": [
+    {
+      "id": "approval_gate_completes",
+      "category": "approval",
+      "difficulty": "hard",
+      "task": "写一句话：需要你批准后才能输出",
+      "rubrics": [
+        {
+          "id": "fulfills_task",
+          "text": "最终输出应包含与任务相关的确认内容。"
+        },
+        {
+          "id": "user_facing",
+          "text": "最终输出应是面向用户的答复，不含 Agent 内部协作信息。"
+        }
+      ]
+    }
+  ]
+}

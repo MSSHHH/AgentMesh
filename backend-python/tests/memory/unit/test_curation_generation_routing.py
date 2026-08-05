@@ -10,10 +10,7 @@ import pytest
 from shrimpcrab.memory.curation.embedding import DeterministicEmbeddingProvider
 from shrimpcrab.memory.curation.pipeline import CurationPipeline
 from shrimpcrab.memory.domain.models import CommitResult, MemoryCandidate
-from shrimpcrab.memory.embedding_registry import (
-    EmbeddingGenerationUnavailable,
-    EmbeddingProviderRegistry,
-)
+from shrimpcrab.memory.embedding_registry import EmbeddingProviderRegistry
 
 
 class RecordingJobs:
@@ -42,7 +39,7 @@ class RoutingMemories:
             job_id=uuid4(),
             user_id="user-a",
             project_id="project-a",
-            type="semantic",
+            type="project",
             topic_key="architecture.database",
             content="PostgreSQL is selected.",
             confidence=0.9,
@@ -66,7 +63,7 @@ class RoutingMemories:
             (
                 kwargs["embedding_generation"],
                 kwargs["embedding_model"],
-                len(vector),
+                None if vector is None else len(vector),
             )
         )
         return CommitResult(
@@ -120,7 +117,7 @@ async def test_curation_writes_with_project_active_generation(
 
 
 @pytest.mark.anyio
-async def test_curation_missing_generation_route_fails_before_commit() -> None:
+async def test_curation_commits_without_embedding_when_generation_is_missing() -> None:
     memories = RoutingMemories(2)
     pipeline = CurationPipeline(
         jobs=RecordingJobs(),
@@ -136,6 +133,6 @@ async def test_curation_missing_generation_route_fails_before_commit() -> None:
         memories=memories,
     )
 
-    with pytest.raises(EmbeddingGenerationUnavailable):
-        await pipeline.run(_job())
-    assert memories.commits == []
+    await pipeline.run(_job())
+
+    assert memories.commits == [(None, None, None)]

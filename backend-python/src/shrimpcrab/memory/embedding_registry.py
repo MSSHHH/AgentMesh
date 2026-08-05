@@ -37,8 +37,6 @@ class EmbeddingProviderRegistry:
     def __init__(
         self, providers: Mapping[int, EmbeddingProvider]
     ) -> None:
-        if not providers:
-            raise ValueError("at least one embedding generation is required")
         normalized: dict[int, EmbeddingProvider] = {}
         for generation, provider in providers.items():
             if (
@@ -50,6 +48,14 @@ class EmbeddingProviderRegistry:
                 raise ValueError("embedding provider generation is invalid")
             normalized[generation] = provider
         self._providers = normalized
+
+    @classmethod
+    def empty(cls) -> "EmbeddingProviderRegistry":
+        """A registry with no providers; recall degrades to lexical-only."""
+
+        registry = object.__new__(cls)
+        registry._providers = {}
+        return registry
 
     @classmethod
     def single(
@@ -134,6 +140,9 @@ class EmbeddingProviderRegistry:
             return self._providers[generation]
         except KeyError:
             raise EmbeddingGenerationUnavailable(generation) from None
+
+    def __bool__(self) -> bool:
+        return bool(self._providers)
 
     def safe_summary(self) -> str:
         return json.dumps(

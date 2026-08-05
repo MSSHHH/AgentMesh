@@ -37,14 +37,18 @@ def memory(
 
 def test_current_task_budget_is_not_consumed_by_memory() -> None:
     packed = pack_results(
-        procedural=[memory("p", type="procedural", tokens=300)],
-        semantic=[memory("s", type="semantic", tokens=700)],
-        episodic=[memory("e", type="episodic", tokens=400)],
+        user=[memory("u", type="user", tokens=100)],
+        project=[memory("p", type="project", tokens=400)],
+        reference=[memory("r", type="reference", tokens=150)],
+        feedback=[memory("e", type="feedback", tokens=150)],
         max_tokens=1000,
     )
 
     assert packed.total_tokens <= 1000
-    assert packed.by_type["procedural"] <= 250
+    assert packed.by_type["user"] == 100
+    assert packed.by_type["project"] == 400
+    assert packed.by_type["reference"] == 150
+    assert packed.by_type["feedback"] == 150
     assert all(item.token_count < 1000 for item in packed.items)
 
 
@@ -56,31 +60,34 @@ def test_budget_is_twenty_percent_of_input_capped_at_four_thousand() -> None:
 
 def test_unused_completed_quota_flows_to_another_type() -> None:
     packed = pack_results(
-        procedural=[],
-        semantic=[
-            memory("s1", type="semantic", tokens=350),
-            memory("s2", type="semantic", tokens=300),
+        user=[],
+        project=[
+            memory("s1", type="project", tokens=350),
+            memory("s2", type="project", tokens=300),
         ],
-        episodic=[],
+        reference=[],
+        feedback=[],
         max_tokens=1000,
     )
 
     assert [item.version_id for item in packed.items] == ["s1", "s2"]
     assert packed.by_type == {
-        "procedural": 0,
-        "semantic": 650,
-        "episodic": 0,
+        "user": 0,
+        "project": 650,
+        "reference": 0,
+        "feedback": 0,
     }
 
 
 def test_single_memory_over_forty_percent_is_skipped_not_truncated() -> None:
     packed = pack_results(
-        procedural=[],
-        semantic=[
-            memory("oversized", type="semantic", tokens=401, score=1.0),
-            memory("complete", type="semantic", tokens=200, score=0.9),
+        user=[],
+        project=[
+            memory("oversized", type="project", tokens=401, score=1.0),
+            memory("complete", type="project", tokens=200, score=0.9),
         ],
-        episodic=[],
+        reference=[],
+        feedback=[],
         max_tokens=1000,
     )
 
@@ -90,13 +97,14 @@ def test_single_memory_over_forty_percent_is_skipped_not_truncated() -> None:
 
 def test_packing_diversifies_topics_before_repeating_one() -> None:
     packed = pack_results(
-        procedural=[],
-        semantic=[
-            memory("a1", type="semantic", tokens=200, score=1.0, topic="a"),
-            memory("a2", type="semantic", tokens=200, score=0.9, topic="a"),
-            memory("b1", type="semantic", tokens=200, score=0.8, topic="b"),
+        user=[],
+        project=[
+            memory("a1", type="project", tokens=200, score=1.0, topic="a"),
+            memory("a2", type="project", tokens=200, score=0.9, topic="a"),
+            memory("b1", type="project", tokens=200, score=0.8, topic="b"),
         ],
-        episodic=[],
+        reference=[],
+        feedback=[],
         max_tokens=500,
     )
 
@@ -112,7 +120,8 @@ def test_injection_count_covers_complete_content_and_evidence() -> None:
     candidate = SearchCandidate(
         memory_id="memory-complete",
         version_id="version-complete",
-        type="semantic",
+        type="project",
+        description="database architecture",
         topic_key="architecture.database",
         content="完整的事实内容",
         importance=0.9,

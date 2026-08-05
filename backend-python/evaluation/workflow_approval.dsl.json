@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Approval eval flow",
+  "description": "审批节点评测专用 DSL",
+  "entryNodeId": "start",
+  "nodes": [
+    {"id": "start", "type": "start", "label": "Input", "outputKey": "user_task"},
+    {
+      "id": "worker",
+      "type": "agent",
+      "label": "worker",
+      "kind": "worker",
+      "agentInstanceId": "677eb5bdcb694175a359325a77da4ade",
+      "inputTemplate": "{{upstream_outputs}}",
+      "outputKey": "worker_output"
+    },
+    {
+      "id": "approve",
+      "type": "approval",
+      "label": "Approval",
+      "prompt": "同意把这条消息作为最终输出吗？"
+    },
+    {"id": "end-approved", "type": "end", "label": "Approved", "resultKey": "final_output"},
+    {"id": "end-rejected", "type": "end", "label": "Rejected"}
+  ],
+  "edges": [
+    {"id": "e1", "from": "start", "to": "worker"},
+    {"id": "e2", "from": "worker", "to": "approve"},
+    {"id": "e3", "from": "approve", "to": "end-approved", "branch": "approved"},
+    {"id": "e4", "from": "approve", "to": "end-rejected", "branch": "rejected"}
+  ],
+  "execution": {"mode": "dag", "maxConcurrency": 1, "timeoutSec": 600}
+}

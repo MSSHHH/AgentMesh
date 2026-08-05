@@ -9,6 +9,7 @@ import {
   UploadAgentSetupDialog,
   type UploadSetupPayload,
 } from '@/components/agent/UploadAgentSetupDialog';
+import { RemoteA2ARegisterTab } from '@/components/agent/RemoteA2ARegisterTab';
 import { useAuthStore } from '@/store/useAuthStore';
 import {
   AGENT_TYPE_OPTIONS,
@@ -28,7 +29,7 @@ import { API_BASE } from '@/lib/runtime';
 const BASE_URL = API_BASE;
 
 type FileUploadMode = 'folder' | 'zip';
-type UploadMode = FileUploadMode | 'coze';
+type UploadMode = FileUploadMode | 'coze' | 'a2a';
 
 const SENSITIVE_PATTERNS = [
   { name: 'OpenAI API Key', pattern: /sk-[a-zA-Z0-9]{20,}/g },
@@ -668,8 +669,11 @@ function WebUploadPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const cozeOnly = searchParams.get('mode') === 'coze';
+  const a2aOnly = searchParams.get('mode') === 'a2a';
 
-  const [uploadMode, setUploadMode] = useState<UploadMode>(() => (cozeOnly ? 'coze' : 'folder'));
+  const [uploadMode, setUploadMode] = useState<UploadMode>(() =>
+    cozeOnly ? 'coze' : a2aOnly ? 'a2a' : 'folder'
+  );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedFolderFiles, setSelectedFolderFiles] = useState<File[]>([]);
   const [folderName, setFolderName] = useState('');
@@ -727,6 +731,12 @@ function WebUploadPage() {
     setUploadMode('coze');
     resetSelectionState();
   }, [cozeOnly, resetSelectionState, uploadMode]);
+
+  useEffect(() => {
+    if (!a2aOnly || uploadMode === 'a2a') return;
+    setUploadMode('a2a');
+    resetSelectionState();
+  }, [a2aOnly, resetSelectionState, uploadMode]);
 
   const effectiveAgentType: AgentPlatformType | null =
     selectedAgentType ||
@@ -827,7 +837,7 @@ function WebUploadPage() {
 
   const handleUpload = async (setup?: UploadSetupPayload) => {
     if (isUploading || isDetecting || isScanning) return;
-    if (uploadMode === 'coze') return;
+    if (uploadMode === 'coze' || uploadMode === 'a2a') return;
     if (!lobsterName.trim()) {
       setError('请填写 Agent 名称。');
       return;
@@ -939,7 +949,11 @@ function WebUploadPage() {
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`mx-auto pb-16 ${uploadMode === 'coze' ? 'max-w-5xl' : 'max-w-2xl'}`}
+      className={`mx-auto pb-16 ${
+        uploadMode === 'coze' || uploadMode === 'a2a'
+          ? 'max-w-5xl'
+          : 'max-w-2xl'
+      }`}
     >
       <BackButton href="/" />
 
@@ -948,17 +962,19 @@ function WebUploadPage() {
         style={{ boxShadow: '8px 8px 0px 0px #101010' }}
       >
         <h1 className="mb-2 text-center font-pixel text-3xl text-pixel-black">
-          {cozeOnly ? '跨次元召唤' : '上传 Agent'}
+          {cozeOnly ? '跨次元召唤' : a2aOnly ? '远程 A2A Agent' : '上传 Agent'}
         </h1>
         <p className="mb-6 text-center font-pixel text-sm text-pixel-black/60">
           {cozeOnly
             ? '从 Coze 等平台接入 API Agent，召唤后即可在平台中使用。'
+            : a2aOnly
+              ? '注册部署在其他服务器上的 A2A Agent（ADK 2.0 协议）。'
             : '选择文件夹或 zip 包后会先打开 Agent 形象设置，完成设置后再上传到后端。'}
         </p>
 
-        {!cozeOnly && (
+        {!cozeOnly && !a2aOnly && (
           <motion.div className="mb-6 flex gap-2">
-            {(['folder', 'zip', 'coze'] as UploadMode[]).map((mode) => (
+            {(['folder', 'zip', 'coze', 'a2a'] as UploadMode[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
@@ -978,7 +994,13 @@ function WebUploadPage() {
                 }`}
                 style={{ boxShadow: '3px 3px 0 #101010' }}
               >
-                {mode === 'folder' ? '上传文件夹' : mode === 'zip' ? '上传 zip' : '跨次元召唤'}
+                {mode === 'folder'
+                  ? '上传文件夹'
+                  : mode === 'zip'
+                    ? '上传 zip'
+                    : mode === 'coze'
+                      ? '跨次元召唤'
+                      : '远程 A2A Agent'}
               </button>
             ))}
           </motion.div>
@@ -996,7 +1018,14 @@ function WebUploadPage() {
           </div>
         )}
 
-        {uploadMode === 'coze' ? (
+        {uploadMode === 'a2a' ? (
+          <RemoteA2ARegisterTab
+            token={token}
+            onRegistered={() => {
+              setSuccessMessage('A2A Agent 注册成功');
+            }}
+          />
+        ) : uploadMode === 'coze' ? (
           <CozeSummonTab token={token} />
         ) : (
           <div

@@ -14,7 +14,8 @@ def candidate(version_id: str) -> SearchCandidate:
     return SearchCandidate(
         memory_id=f"memory-{version_id}",
         version_id=version_id,
-        type="episodic",
+        type="feedback",
+        description=f"description-{version_id}",
         topic_key=f"topic-{version_id}",
         content=f"content-{version_id}",
         importance=0.6,

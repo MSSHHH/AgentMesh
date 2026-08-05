@@ -194,6 +194,8 @@ class ProjectMemoryMetrics:
     search_degraded: Metric
     search_results: Metric
     candidates: Metric
+    dream_runs: Metric
+    dream_operations: Metric
     review_resolutions: Metric
     reindex_versions: Metric
     reindex_projects: Metric
@@ -264,6 +266,20 @@ def create_metrics(
             "Curated candidates by decision and memory type.",
             "counter",
             ("operation", "memory_type"),
+        ),
+        dream_runs=Metric(
+            target,
+            "project_memory_dream_runs_total",
+            "Auto-dream consolidation passes by outcome.",
+            "counter",
+            ("status",),
+        ),
+        dream_operations=Metric(
+            target,
+            "project_memory_dream_operations_total",
+            "Auto-dream consolidation operations by type and outcome.",
+            "counter",
+            ("operation", "status"),
         ),
         review_resolutions=Metric(
             target,

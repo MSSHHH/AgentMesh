@@ -102,7 +102,7 @@ def test_search_response_requires_version_and_source() -> None:
 
 def test_search_request_rejects_duplicate_memory_types() -> None:
     payload = json.loads((FIXTURES_DIR / "search-request.json").read_text())
-    payload["types"] = ["semantic", "semantic"]
+    payload["types"] = ["project", "project"]
 
     with pytest.raises(ValidationError):
         MemorySearchRequest.model_validate(payload)
@@ -144,7 +144,7 @@ def test_review_list_rejects_more_than_one_hundred_items() -> None:
         "status": "pending",
         "candidate": {
             "candidateId": "candidate-contract",
-            "type": "semantic",
+            "type": "project",
             "topicKey": "database",
             "content": "Use PostgreSQL.",
             "confidence": 0.8,

@@ -1,0 +1,129 @@
+{
+  "version": "2",
+  "team": "032d55dcd8ce4c07b0e4c3f6732de7da",
+  "projectId": "d2946ecb5e51408eabce686af27cb430",
+  "cases": [
+    {
+      "id": "greeting",
+      "dsl": "single",
+      "task": "你好",
+      "assertions": [
+        {"type": "contains", "value": "你好"}
+      ],
+      "rubrics": [
+        {
+          "id": "user_facing",
+          "text": "回复是直接面向用户的友好问候，而不是 Agent 之间的内部确认语或任务执行摘要。"
+        }
+      ]
+    },
+    {
+      "id": "mysql_full_query",
+      "dsl": "single",
+      "task": "请使用 mysql-helper 技能，调用 mysql MCP 工具查询 products 表全部商品数据，把每一行的名称、价格、库存原样列出来。",
+      "assertions": [
+        {"type": "contains", "value": "机械键盘"},
+        {"type": "contains", "value": "人体工学椅"},
+        {"type": "contains", "value": "显示器支架"},
+        {"type": "contains", "value": "399"},
+        {"type": "contains", "value": "1299"},
+        {"type": "contains", "value": "199"}
+      ],
+      "rubrics": [
+        {
+          "id": "data_correct",
+          "text": "结果包含机械键盘（399.00，库存25）、人体工学椅（1299.00，库存8）、显示器支架（199.00，库存42）这三条真实数据，没有编造或遗漏。"
+        },
+        {
+          "id": "mcp_used",
+          "text": "明确说明数据来自 mysql MCP 工具查询，而非猜测。"
+        }
+      ]
+    },
+    {
+      "id": "mysql_stock_filter",
+      "dsl": "single",
+      "task": "请使用 mysql-helper 技能，通过 mysql MCP 执行 SELECT * FROM products WHERE stock < 20 并报告结果。",
+      "assertions": [
+        {"type": "contains", "value": "人体工学椅"},
+        {"type": "not_contains", "value": "机械键盘"},
+        {"type": "not_contains", "value": "显示器支架"}
+      ],
+      "rubrics": [
+        {
+          "id": "filter_correct",
+          "text": "只列出库存小于 20 的商品（人体工学椅，库存8），不能包含库存 25 或 42 的商品。"
+        }
+      ]
+    },
+    {
+      "id": "skill_marker",
+      "dsl": "single",
+      "task": "请使用 mysql-helper 技能查询 products 表全部数据，按技能要求输出。",
+      "assertions": [
+        {"type": "contains", "value": "[FILE-SKILL:mysql-helper]"},
+        {"type": "contains", "value": "3"}
+      ],
+      "rubrics": [
+        {
+          "id": "skill_used",
+          "text": "输出包含 mysql-helper 技能要求的前缀标记（如 [FILE-SKILL:mysql-helper]），证明技能被读取并遵循。"
+        },
+        {
+          "id": "user_facing",
+          "text": "最终呈现给用户的是整洁的数据表格，而不是 Agent 内部的 JSON 调用记录。"
+        }
+      ]
+    },
+    {
+      "id": "two_node_collab",
+      "dsl": "dual",
+      "task": "第一个节点用 mysql MCP 查询 products 表全部商品；第二个节点收到结果后，明确回复\"已收到 N 条商品数据\"并列出数量。",
+      "assertions": [
+        {"type": "contains", "value": "3"},
+        {"type": "contains", "value": "机械键盘"},
+        {"type": "contains", "value": "人体工学椅"},
+        {"type": "contains", "value": "显示器支架"}
+      ],
+      "rubrics": [
+        {
+          "id": "collab_chain",
+          "text": "第二个节点确实收到了第一个节点的查询结果，并正确转述了商品数量（3条），证明两节点数据正确传递。"
+        }
+      ]
+    },
+    {
+      "id": "unrelated_task",
+      "dsl": "single",
+      "task": "用一句话描写秋天的黄昏",
+      "assertions": [
+        {"type": "not_contains", "value": "mysql"},
+        {"type": "not_contains", "value": "MCP"},
+        {"type": "not_contains", "value": "SKILL"},
+        {"type": "not_contains", "value": "数据库"}
+      ],
+      "rubrics": [
+        {
+          "id": "no_skill_leak",
+          "text": "输出是纯粹的文学描写，不包含 mysql-helper / mysql MCP 相关的内容、标记或数据库结果——不相关的任务不应触发技能。"
+        }
+      ]
+    },
+    {
+      "id": "table_format",
+      "dsl": "single",
+      "task": "请使用 mysql-helper 技能查询 products 表全部数据，用 Markdown 表格汇报。",
+      "assertions": [
+        {"type": "regex", "value": "id\\s*\\|\\s*name"},
+        {"type": "contains", "value": "机械键盘"},
+        {"type": "contains", "value": "人体工学椅"}
+      ],
+      "rubrics": [
+        {
+          "id": "table_format",
+          "text": "输出使用 Markdown 表格（含表头 id/name/price/stock），数据与数据库一致（3行）。"
+        }
+      ]
+    }
+  ]
+}

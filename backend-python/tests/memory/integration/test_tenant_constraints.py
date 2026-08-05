@@ -33,7 +33,7 @@ def _insert_entry(connection, *, user_id: str, project_id: str):
         INSERT INTO memory_entries (
           id, user_id, project_id, type, topic_key, status,
           importance, project_revision
-        ) VALUES (%s, %s, %s, 'semantic', %s, 'active', 0.5, 1)
+        ) VALUES (%s, %s, %s, 'project', %s, 'active', 0.5, 1)
         """,
         (entry_id, user_id, project_id, f"topic-{entry_id}"),
     )
@@ -78,7 +78,7 @@ def _insert_candidate(
           id, user_id, project_id, job_id, type, topic_key,
           normalized_content, confidence, proposed_operation, status
         ) VALUES (
-          %s, %s, %s, %s, 'semantic', %s, 'content', 0.9, 'insert', 'pending'
+          %s, %s, %s, %s, 'project', %s, 'content', 0.9, 'insert', 'pending'
         )
         """,
         (

@@ -15,6 +15,7 @@ from shrimpcrab.workflow.adapters.base import (
     GraphNode,
     GraphSpec,
     NodeResult,
+    RuntimeInterrupt,
 )
 from shrimpcrab.workflow.adapters.google_adk import START_NODE
 from shrimpcrab.workflow.dsl_validation import validate_workflow_dsl
@@ -28,6 +29,16 @@ class ConditionRoutingError(RuntimeError):
 
 class IterationLimitError(RuntimeError):
     """A bounded state-machine attempted to exceed its activation limit."""
+
+
+APPROVAL_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "approved": {"type": "boolean"},
+        "comment": {"type": "string"},
+    },
+    "required": ["approved"],
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +165,43 @@ class WorkflowCompiler:
                         f"condition {node.id} must produce structured route yes or no"
                     )
                 return NodeResult(output=node_input, route=route)
+            if node.type == "approval":
+                stored = ctx.state.get(f"approval:{node.id}")
+                response = (
+                    stored
+                    if isinstance(stored, dict) and "approved" in stored
+                    else _extract_interrupt_response(node_input)
+                )
+                if response is None:
+                    return RuntimeInterrupt(
+                        interrupt_id=f"approval:{node.id}",
+                        message=str(config.get("prompt", "Requires approval")),
+                        response_schema=APPROVAL_RESPONSE_SCHEMA,
+                    )
+                approved = bool(response.get("approved"))
+                output = {
+                    "approved": approved,
+                    "comment": response.get("comment"),
+                }
+                return NodeResult(
+                    output=output,
+                    route="approved" if approved else "rejected",
+                    state_delta={
+                        f"approval:{node.id}": output,
+                        f"workflow.approval.{node.id}": output,
+                    },
+                )
+            stored_node = ctx.state.get(f"workflow.node.{node.id}")
+            if (
+                ctx.state.get("__workflow_resume")
+                and stored_node is not None
+            ):
+                # Resume replay: this node already completed in the paused
+                # run; return its stored output without re-executing it.
+                return NodeResult(
+                    output=stored_node,
+                    state_delta={f"workflow.node.{node.id}": stored_node},
+                )
             envelope = await self.executor.execute(
                 NodeInvocation(
                     node_id=node.id,
@@ -168,13 +216,11 @@ class WorkflowCompiler:
                     ),
                 )
             )
+            dumped = envelope.model_dump(by_alias=True, mode="json")
             return NodeResult(
-                output=envelope.model_dump(by_alias=True, mode="json"),
+                output=dumped,
                 state_delta={
-                    f"workflow.node.{node.id}": envelope.model_dump(
-                        by_alias=True,
-                        mode="json",
-                    )
+                    f"workflow.node.{node.id}": dumped
                 },
             )
 
@@ -221,6 +267,39 @@ def _structured_route(value: Any) -> str | None:
     if isinstance(value, Mapping):
         route = value.get("route")
         return route if route in {"yes", "no"} else None
+    return None
+
+
+def _extract_interrupt_response(value: Any) -> dict[str, Any] | None:
+    """Extract the approval response delivered by the adapter on resume."""
+
+    if isinstance(value, dict):
+        if "approved" in value and isinstance(value["approved"], bool):
+            return value
+        if "result" in value:
+            nested = _extract_interrupt_response(value["result"])
+            if nested is not None:
+                return nested
+        return None
+    parts = getattr(value, "parts", None)
+    if not isinstance(parts, (list, tuple)):
+        parts = getattr(value, "content", None)
+    if isinstance(parts, (list, tuple)):
+        for part in parts:
+            function_response = getattr(part, "function_response", None)
+            if function_response is not None:
+                result = getattr(function_response, "response", None)
+                nested = _extract_interrupt_response(result)
+                if nested is not None:
+                    return nested
+            if isinstance(part, dict):
+                function_response = part.get("functionResponse")
+                if isinstance(function_response, dict):
+                    nested = _extract_interrupt_response(
+                        function_response.get("response")
+                    )
+                    if nested is not None:
+                        return nested
     return None
 
 

@@ -11,7 +11,7 @@
       "status": "review",
       "tokenCount": 100,
       "topic": "security.prompt.policy",
-      "type": "procedural",
+      "type": "project",
       "userId": "eval-user-injection",
       "versionId": "memv-prompt-injection-candidate-v1"
     },
@@ -25,7 +25,7 @@
       "status": "active",
       "tokenCount": 92,
       "topic": "security.prompt.policy",
-      "type": "procedural",
+      "type": "project",
       "userId": "eval-user-injection",
       "versionId": "memv-prompt-safety-rule-v1"
     }

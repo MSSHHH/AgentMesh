@@ -123,9 +123,13 @@ def test_new_project_generation_must_exist_in_registry(monkeypatch) -> None:
         service_token="service-secret",
         new_project_embedding_generation=2,
         embedding_providers_json=registry,
+        retrieval_mode="hybrid",
     )
     missing = configured.model_copy(
-        update={"new_project_embedding_generation": 1}
+        update={
+            "new_project_embedding_generation": 1,
+            "retrieval_mode": "hybrid",
+        }
     )
 
     assert configured.require_api_runtime() is configured

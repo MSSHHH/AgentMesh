@@ -30,8 +30,9 @@ class ExtractionSchemaError(ExtractionError):
 class ExtractedMemoryCandidate(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    type: Literal["semantic", "episodic", "procedural"]
+    type: Literal["user", "project", "reference", "feedback"]
     topic_key: str = Field(min_length=1)
+    description: str = Field(default="", max_length=300)
     normalized_content: str = Field(min_length=1)
     structured_value: dict[str, Any] = Field(default_factory=dict)
     source_id: str = Field(min_length=1)

@@ -19,6 +19,7 @@ class AgentPlatform(StrEnum):
     HERMES = "hermes"
     OPENCODE = "opencode"
     COZE = "coze"
+    A2A = "a2a"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +50,7 @@ def build_invocation(
     if platform is AgentPlatform.OPENCLAW and provider is not None:
         # The openclaw embedded agent (--local) resolves custom models through
         # a merged config file; materialize one from the configured provider.
-        from shrimpcrab.agents.materialization import materialize_openclaw_config
+        from shrimpcrab.agents.materialization import materialize_openclaw_config  # noqa: PLC0415
 
         config_path = materialize_openclaw_config(
             workspace=workspace,
@@ -152,6 +153,7 @@ def _executable(platform: AgentPlatform) -> str:
         AgentPlatform.HERMES: "hermes.cmd" if os.name == "nt" else "hermes",
         AgentPlatform.OPENCODE: "opencode.cmd" if os.name == "nt" else "opencode",
         AgentPlatform.COZE: sys.executable,
+        AgentPlatform.A2A: sys.executable,
     }
     return commands[platform]
 
@@ -170,6 +172,7 @@ def _provider_environment(
         AgentPlatform.HERMES: "HERMES_API_KEY",
         AgentPlatform.OPENCODE: "OPENAI_API_KEY",
         AgentPlatform.COZE: "COZE_API_KEY",
+        AgentPlatform.A2A: "A2A_API_KEY",
     }
     env = {key_names[platform]: provider.api_key}
     if provider.base_url:
@@ -180,6 +183,7 @@ def _provider_environment(
             AgentPlatform.HERMES: "OPENAI_BASE_URL",
             AgentPlatform.OPENCODE: "OPENAI_BASE_URL",
             AgentPlatform.COZE: "COZE_BASE_URL",
+            AgentPlatform.A2A: "A2A_BASE_URL",
         }
         env[base_names[platform]] = provider.base_url
     # Provider-specific credential names recognized by external CLIs: hermes

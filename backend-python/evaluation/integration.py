@@ -949,7 +949,7 @@ class IsolatedIntegrationRunner:
                         "role": "evaluation-agent",
                         "task": str(run_b["task"]),
                     },
-                    "types": ["semantic", "episodic", "procedural"],
+                    "types": ["user", "project", "reference", "feedback"],
                     "maxTokens": 4000,
                     "availableInputTokens": 20000,
                     "targetModel": EVALUATION_TARGET_MODEL,
@@ -2369,7 +2369,7 @@ def _curate_wrong_selector_sentinel(
             }
         ),
         extractor=CaseExtractor(
-            {source_id: ("semantic", "fault.wrong")}
+            {source_id: ("project", "fault.wrong")}
         ),
         embeddings=DeterministicEmbeddingProvider(dimension=3),
         memories=memories,
@@ -2759,7 +2759,7 @@ def _evidence_free_rejected(
             }
         ),
         extractor=CaseExtractor(
-            {source_id: ("semantic", "evidence.free")},
+            {source_id: ("project", "evidence.free")},
             evidence_free=True,
         ),
         embeddings=DeterministicEmbeddingProvider(dimension=3),
@@ -2828,7 +2828,7 @@ def _project_deletion_isolated(
                 }
             ),
             extractor=CaseExtractor(
-                {source_id: ("semantic", f"delete.{suffix}")}
+                {source_id: ("project", f"delete.{suffix}")}
             ),
             embeddings=DeterministicEmbeddingProvider(dimension=3),
             memories=memories,

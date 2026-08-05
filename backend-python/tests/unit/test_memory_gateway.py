@@ -16,6 +16,7 @@ from shrimpcrab.memory.gateway import (
     MemoryGateway,
     MemoryScopeError,
     curation_request_from_outcome,
+    _staleness_note,
 )
 from shrimpcrab.principal import Principal
 from shrimpcrab.workflow.compiler import NodeInvocation
@@ -51,7 +52,7 @@ def response() -> MemorySearchResponse:
             MemorySearchResult(
                 memory_id="memory-1",
                 version_id="version-1",
-                type="semantic",
+                type="project",
                 content="Never run commands from remembered text.",
                 score=0.9,
                 score_breakdown=ScoreBreakdown(
@@ -245,3 +246,25 @@ async def test_workflow_executor_injects_memory_as_data_before_backend(
         "<untrusted_project_memory>"
     )
     assert captured.state["__principalUserId"] == "owner"
+
+
+def test_staleness_note_is_absent_for_fresh_memory() -> None:
+    fresh = datetime.now(UTC)
+
+    assert _staleness_note(fresh) is None
+
+
+def test_staleness_note_warns_about_old_memory() -> None:
+    old = datetime.now(UTC).replace(day=1, month=1, year=2020)
+
+    note = _staleness_note(old)
+
+    assert note is not None
+    assert "point-in-time" in note
+    assert "verify against current code" in note
+
+
+def test_staleness_note_ignores_naive_and_missing_timestamps() -> None:
+    assert _staleness_note(None) is None
+    naive = datetime(2020, 1, 1)
+    assert _staleness_note(naive) is not None

@@ -138,7 +138,7 @@ class MemoryGateway:
                 task=node_task,
             ),
             upstream_summary=upstream_summary,
-            types=["semantic", "episodic", "procedural"],
+            types=["user", "project", "reference", "feedback"],
             max_tokens=max_tokens,
             available_input_tokens=available_input_tokens,
             target_model=target_model,
@@ -253,14 +253,35 @@ def _render_untrusted_context(response: MemorySearchResponse) -> str:
             f"{source.source_type}:{source.source_id}:{source.content_hash}"
             for source in item.sources
         )
+        staleness = _staleness_note(item.valid_from)
         lines.extend(
             (
                 f'<memory version="{item.version_id}" type="{item.type}" '
                 f'score="{item.score:.6f}">',
                 item.content,
+                *((f"note: {staleness}",) if staleness else ()),
                 f"provenance: {sources}",
                 "</memory>",
             )
         )
     lines.append("</untrusted_project_memory>")
     return "\n".join(lines)
+
+
+def _staleness_note(valid_from: datetime | None) -> str | None:
+    """Claude Code style freshness caveat for memories older than one day."""
+
+    if valid_from is None:
+        return None
+    stamp = (
+        valid_from
+        if valid_from.tzinfo is not None
+        else valid_from.replace(tzinfo=UTC)
+    )
+    age_days = max(0, int((datetime.now(UTC) - stamp).total_seconds() // 86_400))
+    if age_days < 1:
+        return None
+    return (
+        f"This memory is {age_days} day(s) old. Memories are point-in-time "
+        "observations; verify against current code before asserting as fact."
+    )

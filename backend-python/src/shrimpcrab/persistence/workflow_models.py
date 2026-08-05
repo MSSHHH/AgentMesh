@@ -59,7 +59,9 @@ class WorkflowExecution(Base):
             "ix_workflow_execution_active",
             "status",
             "updated_at",
-            postgresql_where=text("status IN ('queued', 'running', 'interrupted', 'cancelling')"),
+            postgresql_where=text(
+                "status IN ('queued', 'running', 'interrupted', 'paused', 'cancelling')"
+            ),
         ),
         {"schema": SCHEMA},
     )
@@ -80,6 +82,7 @@ class WorkflowExecution(Base):
     next_event_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False, default=1)
     timeout_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pause_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -84,7 +84,7 @@ _SOURCE_TYPES = frozenset(
         "agent_output",
     }
 )
-_MEMORY_TYPES = frozenset({"semantic", "episodic", "procedural"})
+_MEMORY_TYPES = frozenset({"user", "project", "reference", "feedback"})
 _MEMORY_STATUSES = frozenset(
     {"active", "superseded", "disputed", "review"}
 )

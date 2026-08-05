@@ -37,6 +37,7 @@ export interface WorkflowBuildResult {
 const START_NODE_TYPE = 'startNode';
 const AGENT_NODE_TYPE = 'agentNode';
 const CONDITION_NODE_TYPE = 'conditionNode';
+const APPROVAL_NODE_TYPE = 'approvalNode';
 const END_NODE_TYPE = 'endNode';
 
 function asNodeData(node: Pick<Node, 'data'> | ArchitectureNode): CanvasNodeData {
@@ -138,9 +139,12 @@ function issue(
   return { code, message, ...extra };
 }
 
-export function resolveWorkflowBranch(edge: Edge | ArchitectureEdge): 'yes' | 'no' | undefined {
+export function resolveWorkflowBranch(
+  edge: Edge | ArchitectureEdge
+): 'yes' | 'no' | 'approved' | 'rejected' | undefined {
   const sourceHandle = getEdgeSourceHandle(edge);
   if (sourceHandle === 'yes' || sourceHandle === 'no') return sourceHandle;
+  if (sourceHandle === 'approved' || sourceHandle === 'rejected') return sourceHandle;
 
   const label = getEdgeLabel(edge)?.toLowerCase();
   if (!label) return undefined;
@@ -149,6 +153,12 @@ export function resolveWorkflowBranch(edge: Edge | ArchitectureEdge): 'yes' | 'n
   }
   if (['no', 'false', 'fail', '否', '不通过', '不可行', '驳回', '补正', '失败'].some((word) => label.includes(word))) {
     return 'no';
+  }
+  if (['approved', 'approve', '同意', '通过', '批准', '允许'].some((word) => label.includes(word))) {
+    return 'approved';
+  }
+  if (['rejected', 'reject', '拒绝', '驳回', '不通过', '禁止'].some((word) => label.includes(word))) {
+    return 'rejected';
   }
   return undefined;
 }
@@ -180,6 +190,12 @@ export function getConnectionValidationError(
     if (branch !== 'yes' && branch !== 'no') return '条件节点只能从“是/否”端口连出';
     const branchUsed = edges.some((edge) => edge.source === source.id && getEdgeSourceHandle(edge) === branch);
     if (branchUsed) return `条件节点的 ${branch === 'yes' ? '是' : '否'} 分支已经连接`;
+  }
+  if (source.type === APPROVAL_NODE_TYPE) {
+    const branch = connection.sourceHandle;
+    if (branch !== 'approved' && branch !== 'rejected') return '审批节点只能从“同意/拒绝”端口连出';
+    const branchUsed = edges.some((edge) => edge.source === source.id && getEdgeSourceHandle(edge) === branch);
+    if (branchUsed) return `审批节点的 ${branch === 'approved' ? '同意' : '拒绝'} 分支已经连接`;
   }
 
   return null;
@@ -293,6 +309,28 @@ export function validateWorkflowGraph(
       const uniqueBranches = new Set(branches);
       if (branches.length !== uniqueBranches.size) {
         errors.push(issue('condition_duplicate_branch', `条件节点“${getNodeLabel(node, node.id)}”存在重复分支`, { nodeId: node.id }));
+      }
+    }
+
+    if (type === APPROVAL_NODE_TYPE) {
+      const branchEdges = outgoing.get(node.id) ?? [];
+      const branches = branchEdges.map(resolveWorkflowBranch).filter(Boolean);
+      if (!branches.includes('approved')) {
+        errors.push(issue('approval_missing_approved', `审批节点“${getNodeLabel(node, node.id)}”缺少“同意”分支`, { nodeId: node.id }));
+      }
+      if (!branches.includes('rejected')) {
+        errors.push(issue('approval_missing_rejected', `审批节点“${getNodeLabel(node, node.id)}”缺少“拒绝”分支`, { nodeId: node.id }));
+      }
+      if (branchEdges.length > 2) {
+        errors.push(issue('approval_too_many_branches', `审批节点“${getNodeLabel(node, node.id)}”最多只能有两个输出分支`, { nodeId: node.id }));
+      }
+      const uniqueBranches = new Set(branches);
+      if (branches.length !== uniqueBranches.size) {
+        errors.push(issue('approval_duplicate_branch', `审批节点“${getNodeLabel(node, node.id)}”存在重复分支`, { nodeId: node.id }));
+      }
+      const approvalPrompt = asNodeData(node).prompt;
+      if (typeof approvalPrompt !== 'string' || !approvalPrompt.trim()) {
+        errors.push(issue('approval_missing_prompt', `审批节点“${getNodeLabel(node, node.id)}”缺少审批提示`, { nodeId: node.id }));
       }
     }
   }
@@ -417,6 +455,19 @@ export function buildWorkflowDslFromCanvas(input: WorkflowBuildInput): WorkflowB
       };
     }
 
+    if (type === APPROVAL_NODE_TYPE) {
+      return {
+        id: node.id,
+        type: 'approval',
+        label: getNodeLabel(node, '审批'),
+        prompt:
+          typeof data.prompt === 'string' && data.prompt.trim()
+            ? data.prompt.trim()
+            : '是否同意继续执行？',
+        position,
+      };
+    }
+
     if (type === END_NODE_TYPE) {
       return {
         id: node.id,
@@ -457,7 +508,10 @@ export function buildWorkflowDslFromCanvas(input: WorkflowBuildInput): WorkflowB
   const nodeMap = new Map(input.nodes.map((node) => [node.id, node]));
   const dslEdges: WorkflowDslEdge[] = input.edges.map((edge) => {
     const sourceNode = nodeMap.get(getEdgeSource(edge));
-    const sourceIsCondition = sourceNode && getNodeType(sourceNode) === CONDITION_NODE_TYPE;
+    const sourceNodeType = sourceNode ? getNodeType(sourceNode) : undefined;
+    const sourceIsCondition =
+      sourceNodeType === CONDITION_NODE_TYPE ||
+      sourceNodeType === APPROVAL_NODE_TYPE;
     return {
       id: edge.id,
       from: getEdgeSource(edge),
@@ -539,6 +593,14 @@ export function buildCanvasGraphFromWorkflowDsl(
         type: CONDITION_NODE_TYPE,
         position,
         data: { label: node.label, description: node.expression },
+      };
+    }
+    if (node.type === 'approval') {
+      return {
+        id: node.id,
+        type: APPROVAL_NODE_TYPE,
+        position,
+        data: { label: node.label, prompt: node.prompt },
       };
     }
     if (node.type === 'end') {

@@ -12,6 +12,7 @@ import type {
   ArchitectureEdge,
   ArchitectureNode,
   Project,
+  TeamSkillBinding,
   WorkflowArtifact,
   WorkflowDsl,
   WorkflowExecution,
@@ -22,6 +23,7 @@ import { PixelButton } from '@/components/ui/PixelButton';
 import { PixelInput } from '@/components/ui/PixelInput';
 import { ModalPortal } from '@/components/ui/ModalPortal';
 import { ArchitectureInfo } from '@/components/architecture/ArchitectureInfo';
+import { TeamSkillSelector } from '@/components/architecture/TeamSkillSelector';
 import { BackButton } from '@/components/ui/BackButton';
 import { MessageRenderer } from '@/components/chat/MessageRenderer';
 import { FeishuIntegrationCard } from '@/components/integration/FeishuIntegrationCard';
@@ -105,10 +107,14 @@ export default function ArchitectureDetailPage() {
   const archRef = useRef(architecture);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completedExecutionIdsRef = useRef<Set<string>>(new Set());
+  const [teamSkills, setTeamSkills] = useState<TeamSkillBinding[]>([]);
   const selectedProject = projectOptions.find((project) => project.id === selectedProjectId) ?? null;
 
   useEffect(() => {
     archRef.current = architecture;
+    if (architecture) {
+      setTeamSkills(architecture.skills || []);
+    }
   }, [architecture]);
 
   useEffect(() => {
@@ -387,6 +393,7 @@ export default function ArchitectureDetailPage() {
         nodes: toArchitectureNodes(canvasNodes),
         edges: toArchitectureEdges(canvasEdges),
         workflowDsl: build.dsl,
+        skills: teamSkills,
       });
       setCanvasSaveStatus('架构已保存');
     } catch (error) {
@@ -394,7 +401,7 @@ export default function ArchitectureDetailPage() {
     } finally {
       setIsSavingCanvas(false);
     }
-  }, [architecture, canvasAgents, canvasEdges, canvasNodes, updateArchitectureAPI]);
+  }, [architecture, canvasAgents, canvasEdges, canvasNodes, teamSkills, updateArchitectureAPI]);
 
   if (!architecture) {
     if (!hasLoadedArchitectures) {
@@ -534,6 +541,20 @@ export default function ArchitectureDetailPage() {
                       onGraphChange={handleCanvasGraphChange}
                     />
                   )}
+                </div>
+                <div className="mt-4">
+                  <TeamSkillSelector
+                    value={teamSkills}
+                    onChange={setTeamSkills}
+                    nodeOptions={canvasNodes
+                      .filter((node) => node.type === 'agentNode')
+                      .map((node) => ({
+                        id: node.id,
+                        label:
+                          (node.data as { label?: string } | undefined)
+                            ?.label || node.id,
+                      }))}
+                  />
                 </div>
               </div>
             </motion.div>
@@ -1024,6 +1045,8 @@ function executionStatusLabel(status: WorkflowExecutionStatus): string {
   const labels: Record<WorkflowExecutionStatus, string> = {
     queued: '排队中',
     running: '执行中',
+    interrupted: '等待审批',
+    paused: '已暂停',
     succeeded: '已完成',
     failed: '失败',
     cancelled: '已取消',

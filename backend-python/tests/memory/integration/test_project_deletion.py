@@ -94,7 +94,7 @@ def _seed_project_graph(
               proposed_operation, status, execution_id
             ) VALUES (
               %(candidate_id)s, %(user_id)s, %(project_id)s, %(job_id)s,
-              'semantic', %(topic)s, %(content)s, '{}'::jsonb, 0.9,
+              'project', %(topic)s, %(content)s, '{}'::jsonb, 0.9,
               'REVIEW', 'review', %(execution_id)s
             )
             """,
@@ -132,7 +132,7 @@ def _seed_project_graph(
               id, user_id, project_id, type, topic_key, status,
               current_version_id, importance, project_revision
             ) VALUES (
-              %(memory_id)s, %(user_id)s, %(project_id)s, 'semantic',
+              %(memory_id)s, %(user_id)s, %(project_id)s, 'project',
               %(topic)s, 'active', NULL, 0.9, 1
             )
             """,
@@ -304,7 +304,7 @@ def test_project_deletion_is_idempotent_isolated_and_fences_late_work(
         job_id=deleted["job_id"],
         user_id=user_id,
         project_id=deleted_project,
-        type="semantic",
+        type="project",
         topic_key="database-a",
         content="Project a uses PostgreSQL.",
         structured_value={},
@@ -405,7 +405,7 @@ def test_project_deletion_is_idempotent_isolated_and_fences_late_work(
             embedding_generation=1,
             embedding_model="test-embedding",
             embedding_dimension=3,
-            types=("semantic",),
+            types=("project",),
         )
 
 

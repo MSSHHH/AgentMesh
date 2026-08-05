@@ -272,7 +272,7 @@ components:
         task: { type: string, minLength: 1 }
     MemoryType:
       type: string
-      enum: [semantic, episodic, procedural]
+      enum: [user, project, reference, feedback]
     MemorySearchResponse:
       type: object
       required: [projectRevision, results, metadata]
@@ -305,6 +305,8 @@ components:
         memoryId: { type: string, minLength: 1 }
         versionId: { type: string, minLength: 1 }
         type: { $ref: "#/components/schemas/MemoryType" }
+        description: { type: string, maxLength: 300 }
+        validFrom: { type: string, format: date-time }
         content: { type: string, minLength: 1 }
         score: { type: number, minimum: 0 }
         scoreBreakdown: { $ref: "#/components/schemas/ScoreBreakdown" }
@@ -376,9 +378,10 @@ components:
           type: object
           required: [candidateId, type, topicKey, content, confidence, sources]
           properties:
-            candidateId: { type: string, minLength: 1 }
-            type: { $ref: "#/components/schemas/MemoryType" }
-            topicKey: { type: string, minLength: 1 }
+        candidateId: { type: string, minLength: 1 }
+        type: { $ref: "#/components/schemas/MemoryType" }
+        description: { type: string, maxLength: 300 }
+        topicKey: { type: string, minLength: 1 }
             content: { type: string, minLength: 1 }
             confidence: { type: number, minimum: 0, maximum: 1 }
             sources:

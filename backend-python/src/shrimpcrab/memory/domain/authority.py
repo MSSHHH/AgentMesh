@@ -3,9 +3,10 @@
 from shrimpcrab.memory.domain.models import MemoryType
 
 ACTIVATION_THRESHOLD: dict[MemoryType, int] = {
-    "semantic": 60,
-    "episodic": 90,
-    "procedural": 80,
+    "user": 80,
+    "project": 60,
+    "reference": 70,
+    "feedback": 85,
 }
 
 

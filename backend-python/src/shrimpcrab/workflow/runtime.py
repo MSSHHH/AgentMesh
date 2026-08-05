@@ -40,6 +40,7 @@ class ExecutionStatus(StrEnum):
     QUEUED = "queued"
     RUNNING = "running"
     INTERRUPTED = "interrupted"
+    PAUSED = "paused"
     CANCELLING = "cancelling"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -481,6 +482,24 @@ class WorkflowRuntimeRepository:
         self._fault("interrupt.created")
         return interrupt
 
+    async def latest_responded_interrupt(
+        self,
+        principal: Principal,
+        execution_id: str,
+    ) -> WorkflowInterrupt | None:
+        """Return the most recent responded interrupt awaiting resume."""
+
+        execution = await self.get_execution(principal, execution_id)
+        return await self.session.scalar(
+            select(WorkflowInterrupt)
+            .where(
+                WorkflowInterrupt.execution_id == execution.id,
+                WorkflowInterrupt.status == "responded",
+            )
+            .order_by(WorkflowInterrupt.responded_at.desc(), WorkflowInterrupt.created_at.desc())
+            .limit(1)
+        )
+
     async def respond_interrupt(
         self,
         principal: Principal,
@@ -602,6 +621,66 @@ class WorkflowRuntimeRepository:
             payload={"status": ExecutionStatus.CANCELLING},
         )
         return execution
+
+    async def request_pause(self, principal: Principal, execution_id: str) -> WorkflowExecution:
+        execution = await self.get_execution(principal, execution_id, for_update=True)
+        if execution.status in TERMINAL_STATUSES or execution.status == ExecutionStatus.PAUSED:
+            return execution
+        execution.pause_requested_at = datetime.now(UTC)
+        await self._append_locked_event(
+            execution,
+            event_key="execution.pause-requested",
+            event_type="execution.pause-requested",
+            payload={"requested": True},
+        )
+        return execution
+
+    async def finish_paused(self, principal: Principal, execution_id: str) -> WorkflowExecution:
+        execution = await self.get_execution(principal, execution_id, for_update=True)
+        execution.status = ExecutionStatus.PAUSED
+        execution.pause_requested_at = None
+        await self._append_locked_event(
+            execution,
+            event_key="execution.paused",
+            event_type="execution.paused",
+            payload={"status": ExecutionStatus.PAUSED},
+        )
+        return execution
+
+    async def request_resume(self, principal: Principal, execution_id: str) -> WorkflowExecution:
+        execution = await self.get_execution(principal, execution_id, for_update=True)
+        if execution.status != ExecutionStatus.PAUSED:
+            return execution
+        execution.status = ExecutionStatus.QUEUED
+        execution.pause_requested_at = None
+        await JobRepository(self.session).enqueue(
+            principal,
+            queue=WORKFLOW_QUEUE,
+            kind="workflow.resume",
+            payload={"executionId": execution.id, "interruptId": None},
+        )
+        await self._append_locked_event(
+            execution,
+            event_key="execution.resumed",
+            event_type="execution.resumed",
+            payload={"status": ExecutionStatus.QUEUED},
+        )
+        return execution
+
+    async def has_runtime_events(self, principal: Principal, execution_id: str) -> bool:
+        """True when the execution already produced ADK runtime events."""
+
+        execution = await self.get_execution(principal, execution_id)
+        row = await self.session.scalar(
+            select(func.count())
+            .select_from(WorkflowEvent)
+            .where(
+                WorkflowEvent.execution_id == execution.id,
+                WorkflowEvent.type == "runtime.event",
+            )
+            .limit(1)
+        )
+        return bool(row)
 
     async def finish_execution(
         self,

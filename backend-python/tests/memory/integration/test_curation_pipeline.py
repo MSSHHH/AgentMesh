@@ -34,9 +34,10 @@ class GroundedExtractor:
         source = sources[0]
         return [
             MemoryCandidate(
-                type="semantic",
+                type="project",
                 topic_key="architecture.database.engine",
                 content="The database is PostgreSQL.",
+                description="the selected database engine",
                 confidence=0.94,
                 authority_rank=source.authority_rank,
                 source_ids=(source.source_id,),
@@ -126,6 +127,14 @@ async def test_pipeline_persists_grounded_candidate_version_and_embedding(
             FROM memory_embeddings
             """
         ).fetchone()
+        entry_description = connection.execute(
+            """
+            SELECT description
+            FROM memory_entries
+            WHERE user_id = %s AND project_id = %s
+            """,
+            (claimed.user_id, claimed.project_id),
+        ).fetchone()
 
     assert job.status == "completed"
     assert job.stage == "completed"
@@ -142,6 +151,7 @@ async def test_pipeline_persists_grounded_candidate_version_and_embedding(
     assert embedding.dimension == 3
     assert embedding.generation == 1
     assert list(embedding.embedding) != [0.0, 0.0, 0.0]
+    assert entry_description[0] == "the selected database engine"
 
 
 @pytest.mark.anyio

@@ -146,6 +146,18 @@ class MemorySettings(BaseModel):
     service_token: SecretStr = SecretStr("local-memory-service-token-change-me")
 
 
+class FeishuSettings(BaseModel):
+    """Feishu channel-gateway settings.
+
+    WebSocket is the default transport so a deployed worker can receive
+    events without exposing a public callback endpoint.  The existing HTTP
+    callback remains available as a fallback and for Feishu verification.
+    """
+
+    websocket_enabled: bool = True
+    reconcile_seconds: PositiveInt = Field(default=15, le=300)
+
+
 class CorsSettings(BaseModel):
     """Browser-origin policy."""
 
@@ -169,6 +181,8 @@ class LimitSettings(BaseModel):
 
     request_body_bytes: PositiveInt = 2 * 1024 * 1024
     upload_bytes: PositiveInt = 512 * 1024 * 1024
+    project_import_entries: PositiveInt = 10_000
+    project_import_timeout_seconds: PositiveInt = 180
     archive_entries: PositiveInt = 10_000
     archive_uncompressed_bytes: PositiveInt = 2 * 1024 * 1024 * 1024
     websocket_frame_bytes: PositiveInt = 2 * 1024 * 1024
@@ -206,6 +220,7 @@ class Settings(BaseSettings):
     agent_runtime: AgentRuntimeSettings = AgentRuntimeSettings()
     adk: AdkSettings = AdkSettings()
     memory: MemorySettings = MemorySettings()
+    feishu: FeishuSettings = FeishuSettings()
     cors: CorsSettings = CorsSettings()
     limits: LimitSettings = LimitSettings()
     retention: RetentionSettings = RetentionSettings()

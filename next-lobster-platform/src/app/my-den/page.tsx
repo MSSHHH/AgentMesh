@@ -1,9 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
 import { useStore } from '@/store/useStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import { API_BASE } from '@/lib/runtime';
 import { Lobster, Cave } from '@/types';
 import { LobsterCard } from '@/components/lobster/LobsterCard';
 import { LobsterSprite } from '@/components/lobster/LobsterSprite';
@@ -157,6 +160,7 @@ function CaveSection({
 }
 
 export default function MyDenPage() {
+  const router = useRouter();
   const { lobsters, caves, createCaveAPI, deleteCaveAPI, moveAgentToCaveAPI, isInitialized, initialize, deleteAgentAPI } = useStore();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [addTargetCaveId, setAddTargetCaveId] = useState<string | null>(null);
@@ -164,6 +168,7 @@ export default function MyDenPage() {
   const [newCaveColor, setNewCaveColor] = useState(CAVE_COLORS[0]);
   const [isLoading, setIsLoading] = useState(true);
   const [configAgent, setConfigAgent] = useState<Lobster | null>(null);
+  const token = useAuthStore((state) => state.token);
 
   // Initialize data from API
   useEffect(() => {
@@ -287,6 +292,17 @@ export default function MyDenPage() {
           {lobsters.length} 只Agent · {caves.length} 个窝
         </p>
       </motion.div>
+
+      <div className="mb-6 flex justify-end">
+        <button
+          type="button"
+          onClick={() => router.push('/upload?mode=a2a')}
+          className="border-[3px] border-pixel-black bg-pixel-blue px-4 py-2 font-pixel text-sm font-bold text-pixel-white hover:bg-pixel-blue/80"
+          style={{ boxShadow: '3px 3px 0px 0px #101010' }}
+        >
+          + 注册 A2A Agent
+        </button>
+      </div>
 
       {/* Stats Bar */}
       <motion.div

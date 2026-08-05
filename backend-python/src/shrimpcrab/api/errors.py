@@ -20,14 +20,30 @@ class RequestBodyTooLargeError(ValueError):
 
 
 class RequestBodyLimitMiddleware:
-    def __init__(self, app: ASGIApp, *, max_bytes: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        max_bytes: int,
+        path_limits: dict[str, int] | None = None,
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.path_limits = path_limits or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+        request_path = str(scope.get("path", ""))
+        max_bytes = next(
+            (
+                limit
+                for prefix, limit in self.path_limits.items()
+                if request_path == prefix or request_path.startswith(prefix + "/")
+            ),
+            self.max_bytes,
+        )
         content_length = next(
             (
                 int(value)
@@ -36,7 +52,7 @@ class RequestBodyLimitMiddleware:
             ),
             None,
         )
-        if content_length is not None and content_length > self.max_bytes:
+        if content_length is not None and content_length > max_bytes:
             await _too_large(scope, receive, send)
             return
         consumed = 0
@@ -46,7 +62,7 @@ class RequestBodyLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 consumed += len(message.get("body", b""))
-                if consumed > self.max_bytes:
+                if consumed > max_bytes:
                     raise RequestBodyTooLargeError
             return message
 
@@ -91,7 +107,7 @@ def install_error_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         return _error_response(
             409,
-            "名称已被占用，请换一个名称",
+            "名称已被占用, 请换一个名称",
             "conflict",
         )
 

@@ -14,6 +14,9 @@ from shrimpcrab.memory.curation.extractor import CandidateExtractor
 from shrimpcrab.memory.curation.source_client import SourceClient, SourceContent
 from shrimpcrab.memory.domain.decisions import decide_candidate
 from shrimpcrab.memory.domain.models import MemoryCandidate
+from shrimpcrab.memory.embedding_registry import (
+    EmbeddingGenerationUnavailable,
+)
 from shrimpcrab.memory.repositories.jobs import JobRepository, MemoryJob
 from shrimpcrab.memory.repositories.memories import MemoryRepository
 from shrimpcrab.memory.metrics import METRICS
@@ -80,25 +83,24 @@ class CurationPipeline:
                     candidate, match.current, match.relation
                 )
                 if decision.operation not in {"INSERT", "SUPERSEDE"}:
-                    return None
-                generation = await asyncio.to_thread(
-                    self._memories.active_embedding_generation,
-                    job,
-                )
-                provider = self._embedding_registry.require(generation)
+                    return None, None, True
+                try:
+                    generation = await asyncio.to_thread(
+                        self._memories.active_embedding_generation,
+                        job,
+                    )
+                    provider = self._embedding_registry.require(generation)
+                except EmbeddingGenerationUnavailable:
+                    return None, None, False
                 vectors = await provider.embed_texts(
                     [candidate.content]
                 )
-                return provider, vectors[0]
+                return provider, vectors[0], True
 
             embedding_result = await self._timed_stage(
                 job, "decide", decide_and_embed
             )
-            provider, embedding = (
-                (None, None)
-                if embedding_result is None
-                else embedding_result
-            )
+            provider, embedding, require_embedding = embedding_result
             commit_started_at = await self._start_stage(job, "commit")
             started = perf_counter()
             result = self._memories.commit_decision(
@@ -117,6 +119,7 @@ class CurationPipeline:
                     if provider is not None
                     else None
                 ),
+                require_embedding=require_embedding,
                 commit_started_at=commit_started_at,
             )
             self._jobs.finish_stage(

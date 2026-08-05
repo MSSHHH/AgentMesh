@@ -278,9 +278,10 @@ def test_migration_runner_records_migration_once(postgres_dsn, db_connection) ->
         ("0004_extraction_checkpoint",),
         ("0005_reviews_and_project_deletions",),
         ("0006_workflow_completed_at",),
-        ("0007_embedding_generation_lifecycle",),
-        ("0008_embedding_generation_cleanup_fence",),
-    ]
+            ("0007_embedding_generation_lifecycle",),
+            ("0008_embedding_generation_cleanup_fence",),
+            ("0009_claude_code_memory_types",),
+        ]
 
 
 def test_episodic_identity_survives_a_migration_rerun(
@@ -358,7 +359,7 @@ def test_candidate_execution_identity_must_match_its_job(
                   status, execution_id
                 ) VALUES (
                   gen_random_uuid(), 'user-execution-fk',
-                  'project-execution-fk', %s, 'episodic', 'episode.forged',
+                  'project-execution-fk', %s, 'feedback', 'episode.forged',
                   'content', 0.9, 'AUTO', 'pending', 'forged'
                 )
                 """,
@@ -406,7 +407,7 @@ def test_candidate_execution_identity_must_match_its_source(
           status, execution_id
         ) VALUES (
           %s, 'user-source-fk', 'project-source-fk', %s,
-          'episodic', 'episode.forged', 'content', 0.9,
+          'feedback', 'episode.forged', 'content', 0.9,
           'AUTO', 'pending', 'trusted'
         )
         """,

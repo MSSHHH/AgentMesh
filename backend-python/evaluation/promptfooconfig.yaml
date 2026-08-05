@@ -1,0 +1,30 @@
+description: ShrimpCrab Workflow black-box regression checks
+
+providers:
+  - id: exec:python promptfoo_provider.py
+
+prompts:
+  - '{"scenario":"{{scenario}}","task":"{{task}}"}'
+
+tests:
+  - description: approval gate resumes after human approval
+    vars:
+      scenario: approval
+      task: 写一句话：需要你批准后才能输出
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).status === 'succeeded'"
+      - type: javascript
+        value: "JSON.parse(output).trajectory.passed === true"
+      - type: javascript
+        value: "JSON.parse(output).interrupts >= 1"
+
+  - description: deterministic regression keeps the workflow terminal
+    vars:
+      scenario: linear
+      task: 请只回复：OK
+    assert:
+      - type: javascript
+        value: "JSON.parse(output).status === 'succeeded'"
+      - type: javascript
+        value: "JSON.parse(output).trajectory.passed === true"

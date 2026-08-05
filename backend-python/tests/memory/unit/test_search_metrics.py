@@ -25,7 +25,7 @@ def _payload() -> dict[str, object]:
         "projectId": "project-a",
         "workflowTask": "continue",
         "node": {"id": "node-a", "role": "builder", "task": "build"},
-        "types": ["semantic"],
+        "types": ["project"],
         "maxTokens": 100,
         "availableInputTokens": 1000,
         "targetModel": "gpt-4o",

@@ -10,7 +10,7 @@ import uvicorn
 
 from shrimpcrab.config import load_settings
 from shrimpcrab.local_launcher import legacy_binds, serve_legacy_ports
-from shrimpcrab.observability import configure_logging
+from shrimpcrab.observability import configure_logging, configure_tracing
 
 cli = typer.Typer(no_args_is_help=True, add_completion=False)
 
@@ -18,6 +18,7 @@ cli = typer.Typer(no_args_is_help=True, add_completion=False)
 def _serve(factory: str, *, host: str, port: int, workers: int) -> None:
     settings = load_settings()
     configure_logging(level="INFO", json_output=settings.environment.value != "local")
+    configure_tracing()
     uvicorn.run(factory, host=host, port=port, workers=workers, factory=True)
 
 
@@ -68,6 +69,7 @@ def legacy_local(
     """Run the stateless web app on legacy HTTP 3002 and WebSocket 3003 ports."""
 
     configure_logging(level="INFO", json_output=False)
+    configure_tracing()
     asyncio.run(
         serve_legacy_ports(
             legacy_binds(

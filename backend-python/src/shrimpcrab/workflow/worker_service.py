@@ -2,18 +2,32 @@
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 
 from shrimpcrab.chat.service import ChatAgentJobHandler
+from shrimpcrab.config import EncryptionSettings
+from shrimpcrab.integrations.feishu import FeishuWorkflowBridge
 from shrimpcrab.memory.gateway import MemoryGateway
 from shrimpcrab.persistence.database import Database
 from shrimpcrab.persistence.durability_models import BackgroundJob
 from shrimpcrab.persistence.jobs import FailureClass, JobLease, JobRepository
 from shrimpcrab.principal import Principal
 from shrimpcrab.storage.contracts import ArtifactStore
+from shrimpcrab.workflow.adapters.google_adk import (
+    GoogleAdkRuntimeAdapter,
+    make_database_session_service,
+)
 from shrimpcrab.workflow.service import AgentBackend, WorkflowExecutionService
+
+
+def _workflow_adapter_factory(database: Database) -> Callable[[], object]:
+    """Build the ADK adapter with a durable Postgres-backed session store."""
+
+    session_service = make_database_session_service(database.engine)
+    return lambda: GoogleAdkRuntimeAdapter(session_service=session_service)
 
 
 class WorkflowWorkerService:
@@ -30,6 +44,7 @@ class WorkflowWorkerService:
         lease_seconds: int = 45,
         heartbeat_seconds: int = 10,
         poll_interval_seconds: float = 0.5,
+        encryption_settings: EncryptionSettings | None = None,
     ) -> None:
         self.database = database
         self.agent_backend = agent_backend
@@ -40,15 +55,18 @@ class WorkflowWorkerService:
         self.heartbeat_seconds = heartbeat_seconds
         self.poll_interval_seconds = poll_interval_seconds
         self._stop = asyncio.Event()
+        self.feishu = (
+            FeishuWorkflowBridge(database, encryption_settings)
+            if encryption_settings is not None
+            else None
+        )
 
     async def run(self) -> None:
         while not self._stop.is_set():
             lease = await self._acquire()
             if lease is None:
                 with suppress(TimeoutError):
-                    await asyncio.wait_for(
-                        self._stop.wait(), timeout=self.poll_interval_seconds
-                    )
+                    await asyncio.wait_for(self._stop.wait(), timeout=self.poll_interval_seconds)
                 continue
             await self._handle(lease)
 
@@ -100,8 +118,16 @@ class WorkflowWorkerService:
                 agent_backend=self.agent_backend,
                 memory_gateway=self.memory_gateway,
                 artifacts=self.artifacts,
+                adapter_factory=_workflow_adapter_factory(self.database),
             ).execute(principal, execution_id, worker_id=self.worker_id)
             return {"executionId": execution_id, "completed": True}
+        if kind in {"feishu.reply", "feishu.workflow.reply"}:
+            if self.feishu is None:
+                raise RuntimeError("Feishu bridge is not configured")
+            return await self.feishu.handle_job(
+                principal,
+                {"kind": kind, **payload},
+            )
         if kind == "chat-agent-invocation":
             return await ChatAgentJobHandler(
                 self.database,

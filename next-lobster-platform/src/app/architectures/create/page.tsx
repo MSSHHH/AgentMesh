@@ -8,12 +8,13 @@ import dynamic from 'next/dynamic';
 import { PixelButton } from '@/components/ui/PixelButton';
 import { BackButton } from '@/components/ui/BackButton';
 import { useStore } from '@/store/useStore';
-import { Architecture, ArchitectureAgent, ArchitectureNode, ArchitectureEdge, CreateMode } from '@/types';
+import { Architecture, ArchitectureAgent, ArchitectureNode, ArchitectureEdge, CreateMode, TeamSkillBinding } from '@/types';
 import { WORKFLOW_MODE_TEMPLATES, decodeTemplate } from '@/lib/archTemplates';
 import type { ArchTemplate } from '@/lib/archTemplates';
 import { buildWorkflowDslFromCanvas } from '@/lib/workflowDsl';
 import type { Node, Edge } from '@xyflow/react';
 import type { GeneratedWorkflowPayload } from './ChatMode';
+import { TeamSkillSelector } from '@/components/architecture/TeamSkillSelector';
 
 // Dynamically import heavy components to reduce initial bundle
 const NodeCanvas = dynamic(() => import('./NodeCanvas'), { ssr: false });
@@ -56,6 +57,7 @@ function CreateArchitecturePageInner() {
   const [canvasEdges, setCanvasEdges] = useState<Edge[]>([]);
   const [createError, setCreateError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [teamSkills, setTeamSkills] = useState<TeamSkillBinding[]>([]);
 
   const activeTemplate = generatedTemplate ?? template;
   const referenceTemplates = useMemo(
@@ -187,6 +189,7 @@ function CreateArchitecturePageInner() {
       nodes: archNodes,
       edges: archEdges,
       workflowDsl: build.dsl,
+      skills: teamSkills,
       createdAt: new Date().toISOString(),
     };
 
@@ -319,6 +322,22 @@ function CreateArchitecturePageInner() {
               </div>
             );
           })()}
+        </div>
+
+        {/* 团队技能绑定 */}
+        <div className="mb-4">
+          <TeamSkillSelector
+            value={teamSkills}
+            onChange={setTeamSkills}
+            nodeOptions={canvasNodes
+              .filter((node) => node.type === 'agentNode')
+              .map((node) => ({
+                id: node.id,
+                label:
+                  (node.data as { label?: string } | undefined)?.label ||
+                  node.id,
+              }))}
+          />
         </div>
 
         {/* Mode Content */}

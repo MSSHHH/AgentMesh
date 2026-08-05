@@ -151,6 +151,7 @@ interface MarketAgent {
   rating: number;
   ownerUsername?: string;
   hasWorkspace: boolean;
+  agentType?: 'a2a' | 'workspace';
   workspaceSize: number;
   cachedAvatarUrl?: string;
 }
@@ -1112,16 +1113,16 @@ function TeamDetailModal({
                       <span className="block font-pixel text-xs text-pixel-black/40">{m.roleCode}</span>
                     </span>
                   </div>
-                  <p className="mb-2 font-pixel text-sm leading-snug text-pixel-black/60">{m.description}</p>
+                  <p className="mb-2 font-pixel text-sm leading-snug text-pixel-black/60">{m.description || ''}</p>
                   <div className="flex flex-wrap gap-1">
-                    {m.skills.slice(0, 4).map((s) => (
+                    {(m.skills ?? []).slice(0, 4).map((s) => (
                       <span key={s} className="bg-pixel-black/5 px-1.5 py-0.5 font-pixel text-xs text-pixel-black/50">
                         {s.split(' — ')[0]}
                       </span>
                     ))}
-                    {m.skills.length > 4 && (
+                    {(m.skills?.length ?? 0) > 4 && (
                       <span className="px-1.5 py-0.5 font-pixel text-xs text-pixel-black/30">
-                        +{m.skills.length - 4} more
+                        +{(m.skills?.length ?? 0) - 4} more
                       </span>
                     )}
                   </div>
@@ -1431,14 +1432,23 @@ function MarketAgentTile({
         ))}
       </div>
       <div className="mt-auto flex items-center justify-between border-t-2 border-pixel-black/10 pt-3">
-        <span className="font-pixel text-sm text-pixel-black/45">召唤 {agent.downloadCount}</span>
+        <span className="font-pixel text-sm text-pixel-black/45">
+          {agent.agentType === 'a2a' ? '领养' : '召唤'} {agent.downloadCount}
+        </span>
         <button
           type="button"
           onClick={() => onDownload(agent)}
-          disabled={downloading || !agent.hasWorkspace}
+          disabled={
+            downloading ||
+            (!agent.hasWorkspace && agent.agentType !== 'a2a')
+          }
           className="border-2 border-pixel-black bg-pixel-black px-4 py-2 font-pixel text-sm font-bold text-pixel-white hover:bg-pixel-black/80 disabled:opacity-50"
         >
-          {downloading ? '...' : '召唤'}
+          {downloading
+            ? '...'
+            : agent.agentType === 'a2a'
+              ? '领养'
+              : '召唤'}
         </button>
       </div>
     </motion.div>
@@ -1487,7 +1497,8 @@ function CommunityAgentsSection({ token, onEnterHouse }: { token: string; onEnte
   const selectedCategoryAgents = selectedCategory ? agentsByCategory.get(selectedCategory) || [] : [];
 
   const handleDownload = async (agent: MarketAgent) => {
-    if (!agent.hasWorkspace) return;
+    const isA2A = agent.agentType === 'a2a';
+    if (!agent.hasWorkspace && !isA2A) return;
     try {
       setDownloading(agent.id);
       const res = await fetch(`${API_BASE}/api/market/${agent.id}/download`, {
@@ -1495,10 +1506,22 @@ function CommunityAgentsSection({ token, onEnterHouse }: { token: string; onEnte
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || '召唤失败');
-      alert(`已召唤 ${agent.name}`);
+      if (!res.ok) {
+        throw new Error(data.message || (isA2A ? '领养失败' : '召唤失败'));
+      }
+      alert(
+        isA2A
+          ? `已领养 ${agent.name}，可在我的 Agent 窝查看`
+          : `已召唤 ${agent.name}`
+      );
     } catch (err) {
-      alert(err instanceof Error ? err.message : '召唤失败');
+      alert(
+        err instanceof Error
+          ? err.message
+          : isA2A
+            ? '领养失败'
+            : '召唤失败'
+      );
     } finally {
       setDownloading(null);
     }

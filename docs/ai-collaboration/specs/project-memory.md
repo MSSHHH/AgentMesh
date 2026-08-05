@@ -45,16 +45,25 @@ Persistent Memory Store + Full-text / Vector Index
 ## 记忆分层
 
 ### Semantic Memory
+记忆采用 Claude Code 的四分类法，每条记忆带一行 `description`，用于查询时的相关性选择：
 
-保存项目事实和知识，例如技术栈、需求、架构、约束和已确认的错误根因。允许更新、失效和被新事实取代。
+### User Memory
 
-### Episodic Memory
+保存用户画像：角色、专长、偏好、目标和协作方式。始终属于用户私有，不跨用户共享。
 
-保存项目经历，例如某次 Workflow 的背景、操作、结果和复盘。主要追加，旧记录可压缩或降低召回权重。
+### Project Memory
 
-### Procedural Memory
+保存项目事实和团队约定：技术栈、需求、决策、截止日期、事件、约束、已确认的错误根因，以及测试要求、编码规范、交付物规则等执行约定（吸收原 Semantic 与 Procedural）。允许更新、失效和被新事实取代。
 
-保存项目执行规则，例如测试要求、编码规范和交付物规则。数量少、优先级高，运行时应默认注入，而不能完全依赖语义检索。
+### Reference Memory
+
+保存外部系统指引：团队依赖的外部服务、工具、API 和集成契约的接入指针。
+
+### Feedback Memory
+
+保存用户的明确纠正与确认（含 Why 与 How to apply），例如复盘结论、错误修正和对事实的确认。主要追加，旧记录可被 Auto Dream 压缩合并。
+
+排除规则：不保存可以从代码或 git 历史推导的内容，包括代码模式、架构、文件路径、修复配方、文档重复和临时任务细节。
 
 ### Workflow State
 
@@ -106,8 +115,9 @@ supersedes, createdAt, updatedAt
 
 ```text
 Project core profile
-+ Procedural Memory
-+ task-relevant Semantic / Episodic Top-K
++ 按四类配额打包的 task-relevant 记忆 Top-K
++ 可选 LLM relevance selector（按 description 精排）
++ 超过 1 天的记忆注入过时警告
 + upstream handoff
 + current node task
 -> token-budgeted runtime prompt
@@ -120,15 +130,18 @@ Project core profile
 - 向量检索：语义相近但表述不同的内容。
 - Metadata Filter：强制限定 userId、projectId、memory type 和 active status。
 - Rerank：综合相似度、重要性、时间、可信度和来源质量。
+- 可选 LLM Selector：按 description 从候选中选择最相关记忆（默认关闭，需相应放宽检索超时）。
+- Staleness：超过 1 天的记忆在注入时带“点时间观察，使用前与当前代码核对”的警告。
 
 ## 隔离模型
 
 建议 Namespace：
 
 ```text
-users/{userId}/projects/{projectId}/semantic
-users/{userId}/projects/{projectId}/episodic
-users/{userId}/projects/{projectId}/procedural
+users/{userId}/projects/{projectId}/user
+users/{userId}/projects/{projectId}/project
+users/{userId}/projects/{projectId}/reference
+users/{userId}/projects/{projectId}/feedback
 ```
 
 Project Memory 只属于 Project，不写入某个 Agent 的私有 Workspace。Agent 个性化记忆继续保存在 Agent Workspace；CLI 自身的原生记忆继续由对应 CLI 管理。
@@ -161,7 +174,7 @@ ReflectionExecutor 负责执行后台反思，但不替代可靠消息队列。�
 
 - Python FastAPI Memory Service。
 - LangMem Memory Store Manager 与 ReflectionExecutor。
-- Semantic、Episodic、Procedural Schema。
+- User、Project、Reference、Feedback 四类 Schema，每条记忆带 description。
 - Workflow 完成后异步 Curate。
 - 节点执行前检索并按 token budget 注入。
 - 支持 INSERT、UPDATE、IGNORE。
@@ -176,7 +189,7 @@ ReflectionExecutor 负责执行后台反思，但不替代可靠消息队列。�
 
 ### Phase 3：高级能力
 
-- 自动压缩旧 Episode。
+- Auto Dream：按 24h + ≥5 次执行门控，周期执行 orient → gather → consolidate → prune，合并重复、更新过时、压缩旧 Feedback。
 - 基于反馈的记忆质量评估。
 - 必要时引入时序知识图谱；第一版不引入。
 
@@ -186,4 +199,3 @@ ReflectionExecutor 负责执行后台反思，但不替代可靠消息队列。�
 - 不把全部 Project Workspace 文件复制进记忆库。
 - 不让向量库成为项目事实的唯一真相来源。
 - 不允许未经来源验证的模型输出直接覆盖高可信项目事实。
-

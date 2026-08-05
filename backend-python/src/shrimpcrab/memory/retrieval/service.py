@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import math
 from time import perf_counter
+from typing import Literal
 
 from shrimpcrab.memory.contracts import (
     MemorySearchMetadata,
@@ -45,6 +46,10 @@ from shrimpcrab.memory.retrieval.rerank import (
     RankedCandidate,
     rerank,
 )
+from shrimpcrab.memory.retrieval.selector import (
+    RelevanceSelector,
+    SelectorCandidate,
+)
 from shrimpcrab.memory.metrics import METRICS
 
 
@@ -57,7 +62,12 @@ class MemoryRetrievalService:
         tokenizers: TokenizerRegistry | None = None,
         monotonic_clock: Callable[[], float] = perf_counter,
         now: Callable[[], datetime] | None = None,
+        selector: RelevanceSelector | None = None,
+        selector_max_selected: int = 5,
+        mode: Literal["hybrid", "lexical"] = "lexical",
     ) -> None:
+        if selector_max_selected < 1:
+            raise ValueError("selector limit must be positive")
         self._repository = repository
         self._embedding_registry = (
             embedding_provider
@@ -67,6 +77,11 @@ class MemoryRetrievalService:
         self._tokenizers = tokenizers or TokenizerRegistry.default()
         self._monotonic_clock = monotonic_clock
         self._now = now or (lambda: datetime.now(UTC))
+        self._selector = selector
+        self._selector_max_selected = selector_max_selected
+        if mode not in {"hybrid", "lexical"}:
+            raise ValueError("retrieval mode must be hybrid or lexical")
+        self._mode = mode
 
     async def search(
         self,
@@ -86,29 +101,31 @@ class MemoryRetrievalService:
             project_memory_budget(request.available_input_tokens),
         )
         scope = TenantScope(request.user_id, request.project_id)
-        generation_reader = getattr(
-            self._repository, "active_embedding_generation", None
-        )
-        remaining_seconds = (
-            deadline_seconds
-            - (self._monotonic_clock() - started_at)
-        )
-        if remaining_seconds < 0.001:
-            raise RetrievalTimeout
-        generation = (
-            await asyncio.to_thread(
-                generation_reader,
-                scope,
-                connection_timeout_seconds=_pool_acquisition_timeout(
-                    remaining_seconds
-                ),
-            )
-            if callable(generation_reader)
-            else self._embedding_registry.default_generation
-        )
-        provider = self._embedding_registry.require(generation)
         query = _query_text(request)
-        embedding = await _embed_query(provider, query)
+        embedding = None
+        if self._mode == "hybrid":
+            generation_reader = getattr(
+                self._repository, "active_embedding_generation", None
+            )
+            remaining_seconds = (
+                deadline_seconds
+                - (self._monotonic_clock() - started_at)
+            )
+            if remaining_seconds < 0.001:
+                raise RetrievalTimeout
+            generation = (
+                await asyncio.to_thread(
+                    generation_reader,
+                    scope,
+                    connection_timeout_seconds=_pool_acquisition_timeout(
+                        remaining_seconds
+                    ),
+                )
+                if callable(generation_reader)
+                else self._embedding_registry.default_generation
+            )
+            provider = self._embedding_registry.require(generation)
+            embedding = await _embed_query(provider, query)
         remaining_seconds = (
             deadline_seconds
             - (self._monotonic_clock() - started_at)
@@ -119,12 +136,21 @@ class MemoryRetrievalService:
             self._repository.recall,
             scope,
             query_tokens=normalize_lexical_text(query),
-            query_embedding=embedding.vector,
-            embedding_generation=embedding.generation,
-            embedding_model=embedding.model,
-            embedding_dimension=embedding.dimension,
+            query_embedding=(
+                embedding.vector if embedding is not None else ()
+            ),
+            embedding_generation=(
+                embedding.generation if embedding is not None else 0
+            ),
+            embedding_model=(
+                embedding.model if embedding is not None else ""
+            ),
+            embedding_dimension=(
+                embedding.dimension if embedding is not None else 0
+            ),
             types=tuple(request.types),
             include_disputed=request.include_disputed,
+            include_vector=self._mode == "hybrid",
             statement_timeout_ms=_statement_timeout_ms(
                 remaining_seconds
             ),
@@ -153,30 +179,25 @@ class MemoryRetrievalService:
         ranked = tuple(
             _rank_fused(item, now=now) for item in fused
         )
-        procedural = tuple(
-            _rank_procedural(candidate) for candidate in snapshot.procedural
-        )
+        if self._selector is not None and ranked:
+            ranked = await self._select_relevant(ranked, query)
         packable = tuple(
             build_packable_memory(item, token_counter)
-            for item in procedural + ranked
+            for item in ranked
         )
         packed = pack_results(
-            procedural=[
-                item for item in packable if item.type == "procedural"
+            user=[item for item in packable if item.type == "user"],
+            project=[item for item in packable if item.type == "project"],
+            reference=[
+                item for item in packable if item.type == "reference"
             ],
-            semantic=[
-                item for item in packable if item.type == "semantic"
-            ],
-            episodic=[
-                item for item in packable if item.type == "episodic"
-            ],
+            feedback=[item for item in packable if item.type == "feedback"],
             max_tokens=memory_budget,
         )
         results = [
             item.result for item in packed.items if item.result is not None
         ]
         for channel, count in (
-            ("procedural", len(snapshot.procedural)),
             ("lexical", len(snapshot.lexical)),
             ("vector", len(snapshot.vector)),
             ("fused", len(fused)),
@@ -194,8 +215,12 @@ class MemoryRetrievalService:
                 retrieval_latency_ms=elapsed_ms,
                 packed_token_count=packed.total_tokens,
                 memory_budget_tokens=packed.budget_tokens,
-                embedding_generation=embedding.generation,
-                embedding_model=embedding.model,
+                embedding_generation=(
+                    embedding.generation if embedding is not None else None
+                ),
+                embedding_model=(
+                    embedding.model if embedding is not None else None
+                ),
                 target_model=request.target_model,
                 tokenizer_encoding=token_counter.encoding_name,
                 lexical_candidate_count=len(snapshot.lexical),
@@ -204,6 +229,35 @@ class MemoryRetrievalService:
                     item.version_id for item in packed.items
                 ],
             ),
+        )
+
+    async def _select_relevant(
+        self,
+        ranked: tuple[RankedCandidate, ...],
+        query: str,
+    ) -> tuple[RankedCandidate, ...]:
+        pool_size = max(20, self._selector_max_selected * 4)
+        pool = tuple(
+            SelectorCandidate(
+                version_id=item.candidate.version_id,
+                type=item.candidate.type,
+                topic_key=item.candidate.topic_key,
+                description=item.candidate.description or "",
+            )
+            for item in ranked[:pool_size]
+        )
+        selected = await self._selector.select(
+            query=query,
+            candidates=pool,
+            max_selected=self._selector_max_selected,
+        )
+        if not selected:
+            return ranked
+        selected_set = set(selected)
+        return tuple(
+            item
+            for item in ranked
+            if item.candidate.version_id in selected_set
         )
 
 
@@ -298,30 +352,17 @@ def _rank_fused(
             authority=candidate.authority_rank / 100.0,
             importance=candidate.importance,
             confidence=candidate.confidence,
-            type_aware_recency=_episodic_recency(candidate, now=now),
+            type_aware_recency=_feedback_recency(candidate, now=now),
         )
     )
 
 
-def _rank_procedural(candidate: SearchCandidate) -> RankedCandidate:
-    return rerank(
-        RerankCandidate(
-            candidate=candidate,
-            fused_relevance=1.0,
-            authority=candidate.authority_rank / 100.0,
-            importance=candidate.importance,
-            confidence=candidate.confidence,
-            type_aware_recency=0.0,
-        )
-    )
-
-
-def _episodic_recency(
+def _feedback_recency(
     candidate: SearchCandidate,
     *,
     now: datetime,
 ) -> float:
-    if candidate.type != "episodic":
+    if candidate.type != "feedback":
         return 0.0
     valid_from = candidate.valid_from
     if valid_from.tzinfo is None:

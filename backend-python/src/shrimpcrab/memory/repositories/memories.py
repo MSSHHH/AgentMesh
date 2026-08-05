@@ -94,6 +94,7 @@ class MemoryRepository:
         embedding: Sequence[float] | None = None,
         embedding_model: str | None = None,
         embedding_generation: int | None = None,
+        require_embedding: bool = True,
         commit_started_at: datetime | None = None,
     ) -> CommitResult:
         if relation not in {
@@ -172,6 +173,7 @@ class MemoryRepository:
             )
             if (
                 decision.operation in {"INSERT", "SUPERSEDE"}
+                and require_embedding
                 and not embedding_is_complete
             ):
                 raise MemoryCommitError(
@@ -195,12 +197,13 @@ class MemoryRepository:
                 connection.execute(
                     """
                     INSERT INTO memory_entries (
-                      id, user_id, project_id, type, topic_key, status,
-                      current_version_id, importance, project_revision
+                      id, user_id, project_id, type, topic_key, description,
+                      status, current_version_id, importance,
+                      project_revision
                     ) VALUES (
                       %(id)s, %(user_id)s, %(project_id)s, %(type)s,
-                      %(topic_key)s, 'active', NULL, %(importance)s,
-                      %(revision)s
+                      %(topic_key)s, %(description)s, 'active', NULL,
+                      %(importance)s, %(revision)s
                     )
                     """,
                     {
@@ -209,6 +212,7 @@ class MemoryRepository:
                         "project_id": locked_job.project_id,
                         "type": trusted_candidate.type,
                         "topic_key": trusted_candidate.topic_key,
+                        "description": trusted_candidate.description,
                         "importance": trusted_candidate.importance,
                         "revision": revision,
                     },
@@ -491,13 +495,13 @@ class MemoryRepository:
                     """
                     INSERT INTO memory_candidates (
                       id, user_id, project_id, job_id, type, topic_key,
-                      normalized_content, structured_value, confidence,
-                      proposed_operation, status, execution_id
+                      description, normalized_content, structured_value,
+                      confidence, proposed_operation, status, execution_id
                     ) VALUES (
                       %(id)s, %(user_id)s, %(project_id)s, %(job_id)s,
-                      %(type)s, %(topic_key)s, %(content)s,
-                      %(structured_value)s, %(confidence)s, 'AUTO',
-                      'pending', %(execution_id)s
+                      %(type)s, %(topic_key)s, %(description)s,
+                      %(content)s, %(structured_value)s, %(confidence)s,
+                      'AUTO', 'pending', %(execution_id)s
                     )
                     ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
                     WHERE memory_candidates.job_id = EXCLUDED.job_id
@@ -505,6 +509,8 @@ class MemoryRepository:
                       AND memory_candidates.project_id = EXCLUDED.project_id
                       AND memory_candidates.type = EXCLUDED.type
                       AND memory_candidates.topic_key = EXCLUDED.topic_key
+                      AND memory_candidates.description =
+                          EXCLUDED.description
                       AND memory_candidates.normalized_content =
                           EXCLUDED.normalized_content
                       AND memory_candidates.structured_value =
@@ -521,6 +527,7 @@ class MemoryRepository:
                         "job_id": job.id,
                         "type": candidate.type,
                         "topic_key": candidate.topic_key,
+                        "description": candidate.description,
                         "content": candidate.content,
                         "structured_value": Jsonb(
                             candidate.structured_value
@@ -622,7 +629,7 @@ class MemoryRepository:
             rows = connection.execute(
                 """
                 SELECT candidate.id, candidate.type, candidate.topic_key,
-                       candidate.normalized_content,
+                       candidate.description, candidate.normalized_content,
                        candidate.structured_value, candidate.confidence,
                        candidate.execution_id,
                        array_agg(
@@ -662,6 +669,7 @@ class MemoryRepository:
                 project_id=job.project_id,
                 type=row.type,
                 topic_key=row.topic_key,
+                description=row.description or "",
                 content=row.normalized_content,
                 structured_value=row.structured_value,
                 confidence=row.confidence,
@@ -712,7 +720,7 @@ class MemoryRepository:
                   AND (
                     entry.topic_key = %(topic_key)s
                     OR (
-                      %(type)s = 'episodic'
+                      %(type)s = 'feedback'
                       AND version.execution_id = %(execution_id)s
                     )
                   )
@@ -782,6 +790,7 @@ class MemoryRepository:
             {
                 "type": candidate.type,
                 "topicKey": candidate.topic_key,
+                "description": candidate.description,
                 "content": candidate.content,
                 "structuredValue": candidate.structured_value,
                 "confidence": candidate.confidence,
@@ -902,7 +911,7 @@ class MemoryRepository:
     ) -> Any:
         row = connection.execute(
             """
-            SELECT id, type, topic_key, normalized_content,
+            SELECT id, type, topic_key, description, normalized_content,
                    structured_value, confidence, execution_id
             FROM memory_candidates
             WHERE id = %(candidate_id)s
@@ -926,6 +935,7 @@ class MemoryRepository:
         if (
             row.type != candidate.type
             or row.topic_key != candidate.topic_key
+            or row.description != candidate.description
             or row.normalized_content != candidate.content
             or row.structured_value != candidate.structured_value
             or row.confidence != candidate.confidence
@@ -934,7 +944,7 @@ class MemoryRepository:
                 "candidate content does not match persisted candidate"
             )
         if (
-            row.type == "episodic"
+            row.type == "feedback"
             and candidate.execution_id != row.execution_id
         ):
             raise MemoryCommitError(
@@ -1007,6 +1017,7 @@ class MemoryRepository:
             project_id=locked_job.project_id,
             type=locked_candidate.type,
             topic_key=locked_candidate.topic_key,
+            description=locked_candidate.description or "",
             content=locked_candidate.normalized_content,
             structured_value=locked_candidate.structured_value,
             confidence=locked_candidate.confidence,
@@ -1050,7 +1061,7 @@ class MemoryRepository:
               AND (
                 entry.topic_key = %(topic_key)s
                 OR (
-                  %(type)s = 'episodic'
+                  %(type)s = 'feedback'
                   AND version.execution_id = %(execution_id)s
                 )
               )
@@ -1141,7 +1152,7 @@ class MemoryRepository:
                 "search_text": search_text,
                 "execution_id": (
                     candidate.execution_id
-                    if candidate.type == "episodic"
+                    if candidate.type == "feedback"
                     else None
                 ),
             },

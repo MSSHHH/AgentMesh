@@ -60,8 +60,19 @@ class EndNode(ApiModel):
     result_key: str | None = Field(default=None, min_length=1)
 
 
+class ApprovalNode(ApiModel):
+    id: Identifier
+    type: Literal["approval"]
+    label: str = Field(min_length=1)
+    position: Position | None = None
+    prompt: str = Field(min_length=1)
+    approve_label: str | None = Field(default=None, min_length=1)
+    reject_label: str | None = Field(default=None, min_length=1)
+    allow_comment: bool = True
+
+
 WorkflowNode = Annotated[
-    StartNode | AgentNode | ConditionNode | EndNode,
+    StartNode | AgentNode | ConditionNode | ApprovalNode | EndNode,
     Field(discriminator="type"),
 ]
 
@@ -70,7 +81,7 @@ class WorkflowEdge(ApiModel):
     id: Identifier
     source: Identifier = Field(alias="from")
     target: Identifier = Field(alias="to")
-    branch: Literal["yes", "no"] | None = None
+    branch: Literal["yes", "no", "approved", "rejected"] | None = None
     label: str | None = None
 
 
@@ -111,11 +122,16 @@ class WorkflowDsl(ApiModel):
 
 
 WorkflowExecutionStatus = Literal[
-    "queued", "running", "succeeded", "failed", "cancelled"
+    "queued", "running", "interrupted", "paused", "succeeded", "failed", "cancelled"
 ]
 WorkflowNodeExecutionStatus = Literal[
     "pending", "ready", "running", "succeeded", "failed", "skipped"
 ]
+
+
+class WorkflowInterruptResponse(ApiModel):
+    approved: bool
+    comment: str | None = Field(default=None, max_length=2000)
 
 
 class EventIdentity(ApiModel):
@@ -142,7 +158,7 @@ class WorkflowExecutionEvent(ApiModel):
 
 class WorkflowNodeStateSummary(ApiModel):
     node_id: Identifier
-    type: Literal["start", "agent", "condition", "end"]
+    type: Literal["start", "agent", "condition", "approval", "end"]
     label: str
     status: WorkflowNodeExecutionStatus
     agent_instance_id: str | None = None

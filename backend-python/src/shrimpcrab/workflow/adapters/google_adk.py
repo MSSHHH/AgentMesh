@@ -15,6 +15,7 @@ from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.adk.workflow import START, Edge, FunctionNode, JoinNode
 from google.genai import types
 
+from shrimpcrab.observability import traced_operation
 from shrimpcrab.workflow.adapters.base import (
     AdapterContext,
     CompiledWorkflow,
@@ -23,6 +24,14 @@ from shrimpcrab.workflow.adapters.base import (
     RuntimeEvent,
     RuntimeInterrupt,
 )
+
+
+def make_database_session_service(engine: Any) -> BaseSessionService:
+    """Build ADK's Postgres-backed session store for durable resume state."""
+
+    from google.adk.sessions import DatabaseSessionService  # noqa: PLC0415
+
+    return DatabaseSessionService(db_engine=engine)
 
 SUPPORTED_ADK_VERSION = "2.5.0"
 START_NODE = "__START__"
@@ -124,6 +133,7 @@ class GoogleAdkRuntimeAdapter:
         input_value: Any,
         invocation_id: str | None = None,
         max_events: int = 10_000,
+        state_delta: MutableMapping[str, Any] | None = None,
     ) -> AsyncIterator[RuntimeEvent]:
         compiled = self._require_compiled(workflow)
         content = types.Content(
@@ -137,6 +147,7 @@ class GoogleAdkRuntimeAdapter:
             content=content,
             invocation_id=invocation_id,
             max_events=max_events,
+            state_delta=dict(state_delta) if state_delta else None,
         ):
             yield event
 
@@ -183,6 +194,7 @@ class GoogleAdkRuntimeAdapter:
         content: types.Content,
         invocation_id: str | None,
         max_events: int,
+        state_delta: MutableMapping[str, Any] | None = None,
     ) -> AsyncIterator[RuntimeEvent]:
         if max_events < 1:
             raise ValueError("max_events must be positive")
@@ -197,6 +209,7 @@ class GoogleAdkRuntimeAdapter:
             session_id=session_id,
             invocation_id=invocation_id,
             new_message=content,
+            state_delta=state_delta,
         ):
             count += 1
             if count > max_events:
@@ -214,7 +227,18 @@ class GoogleAdkRuntimeAdapter:
         handler = definition.handler
 
         async def invoke(node_input: Any, ctx: Context) -> Any:
-            result = await handler(node_input, _ContextBridge(ctx))
+            with traced_operation(
+                "workflow.node",
+                attributes={
+                    "workflow.node_id": definition.name,
+                    "workflow.node_kind": definition.kind,
+                },
+            ) as span:
+                result = await handler(node_input, _ContextBridge(ctx))
+                if isinstance(result, RuntimeInterrupt):
+                    span.set_attribute("workflow.interrupted", True)
+                elif result.route is not None:
+                    span.set_attribute("workflow.route", str(result.route))
             if isinstance(result, RuntimeInterrupt):
                 return RequestInput(
                     interrupt_id=result.interrupt_id,

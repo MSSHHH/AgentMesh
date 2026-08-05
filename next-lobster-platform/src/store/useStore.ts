@@ -111,6 +111,10 @@ function agentToLobster(agent: any): Lobster {
     }
   } catch {}
 
+  // 后端把运行配置放在 manifest.config（A2A/云 Agent 的 endpoint、mcpServers、skills 等），
+  // 顶层 config 是兼容旧数据的读取路径。
+  const rawConfig = agent.config || (agent.manifest && agent.manifest.config) || undefined;
+
   return {
     id: agent.id,
     name: agent.name,
@@ -125,9 +129,9 @@ function agentToLobster(agent: any): Lobster {
     updatedAt: agent.updatedAt,
     sourceMarketAgentId: agent.sourceMarketAgentId || null,
     canEditProfile: agent.canEditProfile !== false,
-    platform: agent.platform || agent.config?.platform || undefined,
-    providerId: agent.providerId || agent.config?.providerId || null,
-    config: agent.config,
+    platform: agent.platform || rawConfig?.platform || undefined,
+    providerId: agent.providerId || rawConfig?.providerId || null,
+    config: rawConfig,
     ownerUsername:
       agent.ownerUsername ||
       agent.uploaderUsername ||

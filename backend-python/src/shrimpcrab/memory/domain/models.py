@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-MemoryType = Literal["semantic", "episodic", "procedural"]
+MemoryType = Literal["user", "project", "reference", "feedback"]
 MemoryRelation = Literal[
     "none", "equivalent", "supports", "contradicts"
 ]
@@ -21,6 +21,7 @@ class MemoryCandidate:
     type: MemoryType
     topic_key: str
     content: str
+    description: str = ""
     structured_value: dict[str, Any] = field(default_factory=dict)
     confidence: float = 0.0
     authority_rank: int = 0

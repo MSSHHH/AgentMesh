@@ -123,7 +123,11 @@ def _activation_task(activation: WorkflowActivation | None) -> str | None:
 
 
 def _legacy_execution_status(value: str) -> WorkflowExecutionStatus:
-    if value in {"queued", "interrupted"}:
+    if value == "interrupted":
+        return "interrupted"
+    if value == "paused":
+        return "paused"
+    if value == "queued":
         return "queued"
     if value in {"running", "cancelling"}:
         return "running"

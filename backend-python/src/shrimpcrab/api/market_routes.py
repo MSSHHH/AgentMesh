@@ -60,10 +60,34 @@ _TEAM_TEMPLATES: tuple[dict[str, Any], ...] = (
         "avatar": "/claw_profile/03.png",
         "tags": ["科研", "医学AI", "多Agent协作"],
         "members": [
-            {"roleCode": "OC-PI", "name": "首席研究员 (PI)", "color": "#EF4444"},
-            {"roleCode": "OC-LIT", "name": "文献研究员 (LIT)", "color": "#3B82F6"},
-            {"roleCode": "OC-EXP", "name": "实验执行员 (EXP)", "color": "#F59E0B"},
-            {"roleCode": "OC-WRT", "name": "论文写作员 (WRT)", "color": "#8B5CF6"},
+            {
+                "roleCode": "OC-PI",
+                "name": "首席研究员 (PI)",
+                "color": "#EF4444",
+                "description": "统筹科研项目，制定研究方案与分工",
+                "skills": ["科研统筹", "方案设计", "数据解读"],
+            },
+            {
+                "roleCode": "OC-LIT",
+                "name": "文献研究员 (LIT)",
+                "color": "#3B82F6",
+                "description": "检索与综述相关文献，提炼研究背景",
+                "skills": ["文献检索", "综述撰写", "医学知识"],
+            },
+            {
+                "roleCode": "OC-EXP",
+                "name": "实验执行员 (EXP)",
+                "color": "#F59E0B",
+                "description": "设计与执行实验，收集并整理数据",
+                "skills": ["实验设计", "数据采集", "结果分析"],
+            },
+            {
+                "roleCode": "OC-WRT",
+                "name": "论文写作员 (WRT)",
+                "color": "#8B5CF6",
+                "description": "撰写与润色论文，产出正式稿件",
+                "skills": ["论文写作", "语言润色", "学术规范"],
+            },
         ],
     },
     {
@@ -76,18 +100,28 @@ _TEAM_TEMPLATES: tuple[dict[str, Any], ...] = (
         "avatar": "/claw_profile/01.png",
         "tags": ["软件开发", "TDD", "多平台协作"],
         "members": [
-            {"roleCode": "OC-CEO", "name": "CEO 产品经理", "color": "#EF4444"},
+            {
+                "roleCode": "OC-CEO",
+                "name": "CEO 产品经理",
+                "color": "#EF4444",
+                "description": "拆解需求，定义产品方案与验收标准",
+                "skills": ["需求分析", "产品设计", "任务拆解"],
+            },
             {
                 "roleCode": "OCODE-DEV",
                 "name": "全栈工程师",
                 "color": "#3B82F6",
                 "platform": "opencode",
+                "description": "负责前后端开发与实现",
+                "skills": ["全栈开发", "代码实现", "调试修复"],
             },
             {
                 "roleCode": "HRM-QA",
                 "name": "测试工程师",
                 "color": "#10B981",
                 "platform": "hermes",
+                "description": "编写测试并验证交付质量",
+                "skills": ["测试设计", "质量保障", "回归验证"],
             },
         ],
     },
@@ -138,7 +172,34 @@ def create_market_router(
         )
         if requested_tags:
             rows = [row for row in rows if requested_tags.intersection(row.tags)]
-        return {"agents": [_market_view(row) for row in rows]}
+        versions = {
+            row.market_agent_id: row
+            for row in (
+                await session.scalars(
+                    select(MarketAgentVersion).where(
+                        MarketAgentVersion.market_agent_id.in_(
+                            [row.id for row in rows]
+                        ),
+                        MarketAgentVersion.version.in_(
+                            [row.latest_version for row in rows]
+                        ),
+                    )
+                )
+            ).all()
+        }
+        return {
+            "agents": [
+                _market_view(
+                    row,
+                    version_manifest=(
+                        dict(versions[row.id].manifest or {})
+                        if row.id in versions
+                        else None
+                    ),
+                )
+                for row in rows
+            ]
+        }
 
     @router.get("/coze")
     async def coze_market() -> dict[str, Any]:
@@ -287,6 +348,7 @@ def create_market_router(
             checksum=hashlib.sha256(canonical).hexdigest(),
             changelog=request.changelog,
             file_size=len(canonical),
+            manifest=json.loads(canonical),
             created_at=now,
         )
         session.add(version)
@@ -316,6 +378,31 @@ def create_market_router(
         if duplicate is not None:
             return {"success": True, "agentId": duplicate.id, "duplicate": True}
         now = datetime.now(UTC)
+        latest_version = await session.scalar(
+            select(MarketAgentVersion).where(
+                MarketAgentVersion.market_agent_id == market.id,
+                MarketAgentVersion.version == market.latest_version,
+            )
+        )
+        version_manifest = dict(latest_version.manifest or {}) if latest_version else {}
+        agent_manifest = dict(version_manifest.get("manifest") or {})
+        if agent_manifest.get("platform") == "a2a":
+            # Remote A2A agents have no workspace; adopt the endpoint manifest
+            # so the workflow engine can invoke them directly. Never publish
+            # the owner's private API key to adopters.
+            agent_manifest.pop("apiKey", None)
+            agent_manifest.update(
+                {
+                    "marketAgentId": market.id,
+                    "marketVersion": market.latest_version,
+                }
+            )
+        else:
+            agent_manifest = {
+                "marketAgentId": market.id,
+                "marketVersion": market.latest_version,
+                "immutableSource": True,
+            }
         agent = Agent(
             id=uuid.uuid4().hex,
             user_id=principal.user_id,
@@ -326,11 +413,7 @@ def create_market_router(
             avatar_object_key=market.icon or None,
             agent_key=f"market-{market.id[:12]}-{uuid.uuid4().hex[:8]}",
             status="idle",
-            manifest={
-                "marketAgentId": market.id,
-                "marketVersion": market.latest_version,
-                "immutableSource": True,
-            },
+            manifest=agent_manifest,
             tags=list(market.tags),
             conversation_count=0,
             total_messages=0,
@@ -516,8 +599,18 @@ async def _owned_agent(
     return row
 
 
-def _market_view(row: MarketAgent) -> dict[str, Any]:
+def _market_view(
+    row: MarketAgent,
+    *,
+    version_manifest: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     official = row.owner_user_id == "openclaw-official"
+    published = version_manifest.get("manifest") if version_manifest else None
+    agent_type = (
+        "a2a"
+        if isinstance(published, dict) and published.get("platform") == "a2a"
+        else "workspace"
+    )
     return {
         "id": row.id,
         "name": row.name,
@@ -533,6 +626,7 @@ def _market_view(row: MarketAgent) -> dict[str, Any]:
         "rating": float(row.rating),
         "ownerUsername": "OpenClaw Official" if official else "",
         "hasWorkspace": official,
+        "agentType": agent_type,
         "workspaceSize": 997 if official else 0,
         "cachedAvatarUrl": row.icon,
         "createdAt": row.created_at.isoformat(),

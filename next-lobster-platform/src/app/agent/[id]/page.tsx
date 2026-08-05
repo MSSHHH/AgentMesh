@@ -11,7 +11,6 @@ import { BackButton } from '@/components/ui/BackButton';
 import { ModalPortal } from '@/components/ui/ModalPortal';
 import { AgentMonitorPanel } from '@/components/chat/AgentMonitorPanel';
 import { AgentSettingsPanel } from '@/components/chat/AgentSettingsPanel';
-import { CapabilitiesConfig } from '@/components/chat/CapabilitiesConfig';
 import { TokenUsageDisplay } from '@/components/chat/TokenUsageDisplay';
 import { MessageRenderer } from '@/components/chat/MessageRenderer';
 import { getModelDisplayName, normalizeProviderModels } from '@/lib/providerPresets';
@@ -91,7 +90,7 @@ interface UploadedChatAsset {
   previewUrl: string;
 }
 
-type TabType = 'chat' | 'monitor' | 'capabilities';
+type TabType = 'chat' | 'monitor';
 
 function MessageActionButton({
   title,
@@ -976,11 +975,10 @@ export default function AgentChatPage() {
                 className="absolute right-3 top-[calc(100%+6px)] z-[180] w-64 border-4 border-pixel-black bg-pixel-white p-2 md:hidden"
                 style={{ boxShadow: '4px 4px 0px 0px #101010' }}
               >
-                <div className="grid grid-cols-3 gap-1 border-b-2 border-pixel-black pb-2">
+                <div className="grid grid-cols-2 gap-1 border-b-2 border-pixel-black pb-2">
                   {([
                     ['chat', '对话'],
                     ['monitor', '监控'],
-                    ['capabilities', '能力'],
                   ] as Array<[TabType, string]>).map(([tab, label]) => (
                     <button
                       key={tab}
@@ -1111,14 +1109,6 @@ export default function AgentChatPage() {
           >
             📊 监控
           </button>
-          <button
-            onClick={() => setActiveTab('capabilities')}
-            className={`flex-1 px-4 py-2 font-pixel text-sm transition-colors ${
-              activeTab === 'capabilities' ? 'bg-pixel-black text-pixel-white' : 'bg-pixel-white text-pixel-black hover:bg-pixel-black/10'
-            }`}
-          >
-            🛠️ 能力配置
-          </button>
         </div>
       </motion.div>
 
@@ -1184,17 +1174,6 @@ export default function AgentChatPage() {
             />
           )}
           
-          {activeTab === 'capabilities' && agent && (
-            <CapabilitiesConfig
-              agent={{
-                id: agent.id,
-                name: agent.name,
-                workspacePath: agent.workspacePath,
-                providerId: agent.providerId,
-              }}
-              token={token || ''}
-            />
-          )}
         </div>
 
         {/* Settings Panel */}

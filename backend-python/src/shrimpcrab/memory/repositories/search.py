@@ -53,6 +53,7 @@ class SearchCandidate:
     memory_id: str
     version_id: str
     type: MemoryType
+    description: str | None
     topic_key: str
     content: str
     importance: float
@@ -75,7 +76,6 @@ class RepositoryHit:
 @dataclass(frozen=True, slots=True)
 class RecallSnapshot:
     project_revision: int
-    procedural: tuple[SearchCandidate, ...]
     lexical: tuple[RepositoryHit, ...]
     vector: tuple[RepositoryHit, ...]
 
@@ -84,6 +84,7 @@ _CANDIDATE_COLUMNS = """
   e.id::text AS memory_id,
   v.id::text AS version_id,
   e.type,
+  e.description,
   e.topic_key,
   v.content,
   e.importance,
@@ -175,6 +176,7 @@ class SearchRepository:
         embedding_dimension: int,
         types: Sequence[MemoryType],
         include_disputed: bool = False,
+        include_vector: bool = True,
         limit: int = 20,
         statement_timeout_ms: int = 750,
         connection_timeout_seconds: float | None = None,
@@ -189,9 +191,10 @@ class SearchRepository:
                 embedding_dimension=embedding_dimension,
                 types=types,
                 include_disputed=include_disputed,
-            limit=limit,
-            statement_timeout_ms=statement_timeout_ms,
-            connection_timeout_seconds=connection_timeout_seconds,
+                include_vector=include_vector,
+                limit=limit,
+                statement_timeout_ms=statement_timeout_ms,
+                connection_timeout_seconds=connection_timeout_seconds,
             )
         except errors.QueryCanceled:
             raise RetrievalTimeout from None
@@ -207,16 +210,18 @@ class SearchRepository:
         embedding_dimension: int,
         types: Sequence[MemoryType],
         include_disputed: bool,
+        include_vector: bool,
         limit: int,
         statement_timeout_ms: int,
         connection_timeout_seconds: float | None,
     ) -> RecallSnapshot:
-        if not query_embedding or len(query_embedding) != embedding_dimension:
-            raise ValueError("query embedding dimension does not match")
-        if embedding_generation < 1 or embedding_dimension < 1:
-            raise ValueError("embedding metadata is invalid")
-        if not embedding_model:
-            raise ValueError("embedding model must be nonempty")
+        if include_vector:
+            if not query_embedding or len(query_embedding) != embedding_dimension:
+                raise ValueError("query embedding dimension does not match")
+            if embedding_generation < 1 or embedding_dimension < 1:
+                raise ValueError("embedding metadata is invalid")
+            if not embedding_model:
+                raise ValueError("embedding model must be nonempty")
         if not types or limit < 1 or statement_timeout_ms < 1:
             raise ValueError("types and positive limit are required")
 
@@ -248,8 +253,11 @@ class SearchRepository:
                 },
             ).fetchone()
             if state is None:
-                return RecallSnapshot(0, (), (), ())
-            if state.embedding_generation != embedding_generation:
+                return RecallSnapshot(0, (), ())
+            if (
+                include_vector
+                and state.embedding_generation != embedding_generation
+            ):
                 raise EmbeddingGenerationMismatch(
                     "query provider is not the active embedding generation"
                 )
@@ -264,85 +272,33 @@ class SearchRepository:
                 "project_id": scope.project_id,
                 "statuses": statuses,
             }
-            if "procedural" in types:
-                _set_remaining_statement_timeout(connection, deadline)
-                procedural = self._procedural(
-                    connection,
-                    common,
-                    types=types,
-                    limit=limit,
-                )
-            else:
-                procedural = ()
-            ranked_types = tuple(
-                type_ for type_ in types if type_ != "procedural"
-            )
-            if not ranked_types:
-                return RecallSnapshot(
-                    state.current_revision,
-                    procedural,
-                    (),
-                    (),
-                )
             _set_remaining_statement_timeout(connection, deadline)
             lexical = self._lexical(
                 connection,
                 common,
                 query_tokens=query_tokens,
-                types=ranked_types,
+                types=types,
                 limit=limit,
             )
-            _set_remaining_statement_timeout(connection, deadline)
-            vector = self._vector(
-                connection,
-                common,
-                query_embedding=query_embedding,
-                embedding_generation=embedding_generation,
-                embedding_model=embedding_model,
-                embedding_dimension=embedding_dimension,
-                types=ranked_types,
-                limit=limit,
-            )
+            if include_vector:
+                _set_remaining_statement_timeout(connection, deadline)
+                vector = self._vector(
+                    connection,
+                    common,
+                    query_embedding=query_embedding,
+                    embedding_generation=embedding_generation,
+                    embedding_model=embedding_model,
+                    embedding_dimension=embedding_dimension,
+                    types=types,
+                    limit=limit,
+                )
+            else:
+                vector = ()
             return RecallSnapshot(
                 state.current_revision,
-                procedural,
                 lexical,
                 vector,
             )
-
-    @staticmethod
-    def _procedural(
-        connection: Any,
-        common: dict[str, object],
-        *,
-        types: Sequence[MemoryType],
-        limit: int,
-    ) -> tuple[SearchCandidate, ...]:
-        rows = connection.execute(
-            f"""
-            SELECT {_CANDIDATE_COLUMNS}
-            FROM memory_entries AS e
-            JOIN memory_versions AS v
-              ON v.id = e.current_version_id
-             AND v.user_id = e.user_id
-             AND v.project_id = e.project_id
-            {_MANDATORY_FILTERS}
-              AND e.type = 'procedural'
-            ORDER BY
-              e.importance DESC,
-              v.authority_rank DESC,
-              v.confidence DESC,
-              e.topic_key,
-              v.id
-            LIMIT %(limit)s
-            """,
-            {
-                **common,
-                "types": list(types),
-                "limit": limit,
-            },
-        ).fetchall()
-        return tuple(_candidate_from_row(row) for row in rows)
 
     @staticmethod
     def _lexical(
@@ -481,6 +437,7 @@ def _candidate_from_row(row: Any) -> SearchCandidate:
         memory_id=row.memory_id,
         version_id=row.version_id,
         type=row.type,
+        description=row.description,
         topic_key=row.topic_key,
         content=row.content,
         importance=float(row.importance),

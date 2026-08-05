@@ -35,7 +35,7 @@ def insert_memory(
     user_id: str,
     project_id: str,
     content: str,
-    memory_type: str = "semantic",
+    memory_type: str = "project",
     status: str = "active",
     generation: int = 1,
     vector: tuple[float, ...] = (1.0, 0.0, 0.0),
@@ -193,7 +193,7 @@ def test_dual_recall_is_tenant_scoped_current_and_active(database) -> None:
         embedding_generation=1,
         embedding_model="test-embedding",
         embedding_dimension=3,
-        types=("semantic", "episodic"),
+        types=("project", "feedback"),
     )
 
     found = {
@@ -221,7 +221,7 @@ def test_disputed_memory_requires_explicit_opt_in(database) -> None:
         embedding_generation=1,
         embedding_model="test-embedding",
         embedding_dimension=3,
-        types=("semantic",),
+        types=("project",),
     )
 
     normal = repository.recall(
@@ -259,7 +259,7 @@ def test_vector_recall_uses_active_embedding_generation(database) -> None:
         embedding_generation=2,
         embedding_model="test-embedding",
         embedding_dimension=3,
-        types=("semantic",),
+        types=("project",),
         statement_timeout_ms=500,
     )
 
@@ -281,6 +281,7 @@ async def test_new_project_search_uses_configured_generation_without_gen1(
             )
         ),
         tokenizers=_WordTokenizers(),
+        mode="hybrid",
     )
 
     response = await service.search(
@@ -291,7 +292,7 @@ async def test_new_project_search_uses_configured_generation_without_gen1(
             node=WorkflowNodeContext(
                 id="node-a", role="builder", task="build"
             ),
-            types=["semantic"],
+            types=["project"],
             max_tokens=100,
             available_input_tokens=1_000,
             target_model="gpt-4o",
@@ -376,7 +377,7 @@ def test_statement_timeout_cancels_lock_wait_and_connection_is_reusable(
                 embedding_generation=1,
                 embedding_model="test-embedding",
                 embedding_dimension=3,
-                types=("semantic",),
+                types=("project",),
                 statement_timeout_ms=50,
             )
 
@@ -413,7 +414,7 @@ def test_halfvec_recall_supports_active_dimensions_above_two_thousand(
             embedding_generation=1,
             embedding_model="test-embedding",
             embedding_dimension=2_001,
-            types=("semantic",),
+            types=("project",),
             statement_timeout_ms=2_000,
         )
 

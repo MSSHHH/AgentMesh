@@ -10,6 +10,12 @@ from shrimpcrab.memory.curation.extractor import CandidateExtractor
 from shrimpcrab.memory.curation.langmem_adapter import LangMemCandidateExtractor
 from shrimpcrab.memory.curation.pipeline import CurationPipeline
 from shrimpcrab.memory.curation.source_client import SourceClient
+from shrimpcrab.memory.consolidation import (
+    ConsolidationRepository,
+    DreamPlanner,
+    DreamRunner,
+)
+from shrimpcrab.memory.consolidation.light import LightDreamRunner
 from shrimpcrab.memory.db import Database
 from shrimpcrab.memory.embedding_registry import EmbeddingProviderRegistry
 from shrimpcrab.memory.embedding_indexes import (
@@ -27,6 +33,7 @@ from shrimpcrab.memory.repositories.reviews import (
 )
 from shrimpcrab.memory.repositories.search import SearchRepository
 from shrimpcrab.memory.retrieval.service import MemoryRetrievalService
+from shrimpcrab.memory.retrieval.selector import selector_from_settings
 from shrimpcrab.memory.worker import JobWorker
 
 
@@ -237,6 +244,8 @@ def create_runtime_app():
     configure_json_logging()
     runtime = build_runtime()
     settings = runtime.settings
+    settings.require_selector_runtime()
+    registry = settings.embedding_registry()
     retrieval = MemoryRetrievalService(
         SearchRepository(
             runtime.database,
@@ -245,6 +254,9 @@ def create_runtime_app():
             ),
         ),
         runtime.embeddings,
+        selector=selector_from_settings(settings),
+        selector_max_selected=settings.selector_max_selected,
+        mode=settings.retrieval_mode,
     )
     @asynccontextmanager
     async def lifespan(_app):
@@ -267,16 +279,29 @@ def create_runtime_app():
                 runtime.database
             ),
             service_token=settings.service_token,
-            search_timeout_seconds=settings.search_timeout_seconds,
+            search_timeout_seconds=max(
+                settings.search_timeout_seconds,
+                (
+                    settings.selector_timeout_seconds + 1.0
+                    if settings.selector_enabled
+                    else 0.0
+                ),
+            ),
             readiness=ReadinessChecker(
                 (
                     DatabaseReadiness(runtime.database),
                     ConfigurationReadiness(settings),
                     DependencyReadiness(settings),
-                    EmbeddingRoutesReadiness(
-                        runtime.database,
-                        runtime.embeddings,
-                        settings.new_project_embedding_generation,
+                    *(
+                        (
+                            EmbeddingRoutesReadiness(
+                                runtime.database,
+                                runtime.embeddings,
+                                settings.new_project_embedding_generation,
+                            ),
+                        )
+                        if registry
+                        else ()
                     ),
                 )
             ),
@@ -313,10 +338,34 @@ def build_worker(
         embedding_registry=runtime.embeddings,
         memories=runtime.memories,
     )
+    dream_runner = _build_dream_runner(configured, runtime)
     return runtime, JobWorker(
         worker_id=worker_id,
         jobs=runtime.jobs,
         pipeline=pipeline,
         lease_seconds=configured.lease_seconds,
         heartbeat_interval_seconds=configured.heartbeat_seconds,
+        dream_runner=dream_runner,
+    )
+
+
+def _build_dream_runner(
+    settings: Settings,
+    runtime: Runtime,
+) -> DreamRunner | None:
+    if not settings.dream_enabled:
+        return None
+    # 轻量 CC 式 auto dream：确定性去重整理，无 LLM 规划 / drift /
+    # supersede-archive 内容操作 / embedding。门控参数沿用现有配置。
+    return LightDreamRunner(
+        repository=ConsolidationRepository(
+            runtime.database,
+            default_embedding_generation=(
+                settings.new_project_embedding_generation
+            ),
+        ),
+        enabled=settings.dream_enabled,
+        min_interval_hours=settings.dream_min_interval_hours,
+        min_executions=settings.dream_min_executions,
+        poll_seconds=settings.dream_poll_seconds,
     )

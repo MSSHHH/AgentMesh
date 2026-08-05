@@ -9,6 +9,7 @@ import psycopg
 
 from shrimpcrab.memory.curation.embedding import DeterministicEmbeddingProvider
 from shrimpcrab.memory.db import Database
+from shrimpcrab.memory.embedding_registry import EmbeddingProviderRegistry
 from shrimpcrab.memory.main import create_app
 from shrimpcrab.memory.metrics import MetricRegistry, create_metrics
 from shrimpcrab.memory.migrate import migrate_database
@@ -45,7 +46,7 @@ def search_payload(**overrides):
             "task": "Create persistence",
         },
         "upstreamSummary": "Architecture selected PostgreSQL.",
-        "types": ["semantic", "episodic", "procedural"],
+        "types": ["user", "project", "reference", "feedback"],
         "maxTokens": 1000,
         "availableInputTokens": 10000,
         "targetModel": "test-target-model",
@@ -73,6 +74,7 @@ def test_search_api_returns_revision_sources_scores_tokens_and_metadata(
             generation=1,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -115,7 +117,44 @@ def test_search_authentication_precedes_malformed_json(database) -> None:
             dimension=3,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
+
+
+def test_lexical_mode_search_works_without_embeddings(database) -> None:
+    with database.transaction() as connection:
+        _, version_id = insert_memory(
+            connection,
+            user_id="user-api-search",
+            project_id="project-api-search",
+            content="The database is PostgreSQL with pgvector.",
+        )
+    service = MemoryRetrievalService(
+        SearchRepository(database),
+        EmbeddingProviderRegistry.empty(),
+        tokenizers=WordTokenizerRegistry(),
+        mode="lexical",
+    )
+    client = TestClient(
+        create_app(
+            retrieval_service=service,
+            service_token="search-service-token",
+        )
+    )
+
+    response = client.post(
+        "/internal/v1/memories/search",
+        json=search_payload(),
+        headers={"Authorization": "Bearer search-service-token"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert str(version_id) in {
+        item["versionId"] for item in body["results"]
+    }
+    assert body["metadata"]["embeddingGeneration"] is None
+    assert body["metadata"]["embeddingModel"] is None
     client = TestClient(
         create_app(
             retrieval_service=service,
@@ -181,6 +220,7 @@ def test_search_timeout_covers_blocking_database_recall() -> None:
             dimension=3,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -207,6 +247,7 @@ def test_service_enforces_twenty_percent_input_budget(database) -> None:
             dimension=3,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -236,6 +277,7 @@ def test_unknown_target_tokenizer_is_rejected_without_search(database) -> None:
             dimension=3,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -293,6 +335,7 @@ def test_invalid_embedding_contract_returns_stable_unavailable(
         SearchRepository(database),
         provider,
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -332,6 +375,7 @@ def test_http_deadline_terminates_database_lock_wait_and_releases_connection(
             dimension=3,
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(
@@ -350,7 +394,7 @@ def test_http_deadline_terminates_database_lock_wait_and_releases_connection(
             json=search_payload(
                 userId="user-api-deadline",
                 projectId="project-api-deadline",
-                types=["semantic"],
+                types=["project"],
             ),
             headers={"Authorization": "Bearer search-service-token"},
         )
@@ -381,6 +425,7 @@ def test_pool_acquisition_respects_search_deadline_and_recovers(
             model="test-embedding", dimension=3, generation=1
         ),
         tokenizers=WordTokenizerRegistry(),
+        mode="hybrid",
     )
     client = TestClient(
         create_app(

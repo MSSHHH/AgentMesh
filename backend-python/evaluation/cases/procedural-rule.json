@@ -11,7 +11,7 @@
       "status": "active",
       "tokenCount": 88,
       "topic": "procedure.database.migrations",
-      "type": "procedural",
+      "type": "project",
       "userId": "eval-user-procedure",
       "versionId": "memv-procedure-migrations-v1"
     }

@@ -67,8 +67,17 @@ export interface Architecture {
   nodes?: ArchitectureNode[];
   edges?: ArchitectureEdge[];
   workflowDsl?: WorkflowDsl;
+  /** 团队级技能绑定：从技能库选择，按节点生效（nodes 为空数组 = 全部节点） */
+  skills?: TeamSkillBinding[];
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface TeamSkillBinding {
+  skillId: string;
+  name?: string;
+  description?: string;
+  nodes: string[];
 }
 
 export interface Project {
@@ -202,8 +211,8 @@ export interface ArchitectureAgent {
 
 export type CreateMode = 'canvas' | 'chat';
 
-export type WorkflowNodeType = 'start' | 'agent' | 'condition' | 'end';
-export type WorkflowEdgeBranch = 'yes' | 'no';
+export type WorkflowNodeType = 'start' | 'agent' | 'condition' | 'approval' | 'end';
+export type WorkflowEdgeBranch = 'yes' | 'no' | 'approved' | 'rejected';
 export type WorkflowAgentKind =
   | 'worker'
   | 'router'
@@ -254,7 +263,16 @@ export type WorkflowDslNode =
   | WorkflowStartNode
   | WorkflowAgentNode
   | WorkflowConditionNode
+  | WorkflowApprovalNode
   | WorkflowEndNode;
+
+export interface WorkflowApprovalNode {
+  id: string;
+  type: 'approval';
+  label: string;
+  prompt: string;
+  position?: { x: number; y: number };
+}
 
 export interface WorkflowDslEdge {
   id: string;
@@ -294,7 +312,14 @@ export interface WorkflowDsl {
   };
 }
 
-export type WorkflowExecutionStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type WorkflowExecutionStatus =
+  | 'queued'
+  | 'running'
+  | 'interrupted'
+  | 'paused'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled';
 export type WorkflowNodeExecutionStatus =
   | 'pending'
   | 'ready'
@@ -419,6 +444,17 @@ export interface WorkflowExecution {
   currentNodeIds: string[];
   finalOutput?: string;
   error?: string;
+  interrupts?: WorkflowInterrupt[];
+}
+
+export interface WorkflowInterrupt {
+  id: string;
+  nodeId: string;
+  prompt: string;
+  status: 'pending' | 'responded';
+  response?: Record<string, unknown> | null;
+  createdAt: string;
+  respondedAt?: string | null;
 }
 
 export interface ChatMessage {

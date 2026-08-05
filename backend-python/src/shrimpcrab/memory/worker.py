@@ -61,6 +61,7 @@ class JobWorker:
         pipeline: Pipeline,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
         heartbeat_interval_seconds: float = HEARTBEAT_INTERVAL_SECONDS,
+        dream_runner: object | None = None,
     ) -> None:
         if not worker_id:
             raise ValueError("worker_id is required")
@@ -71,6 +72,7 @@ class JobWorker:
         self._pipeline = pipeline
         self._lease_seconds = lease_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
+        self._dream_runner = dream_runner
 
     async def run_once(self) -> bool:
         job = self._jobs.claim(
@@ -78,6 +80,7 @@ class JobWorker:
             lease_seconds=self._lease_seconds,
         )
         if job is None:
+            await self._maybe_consolidate()
             return False
         try:
             await self._run_with_heartbeat(job)
@@ -111,6 +114,20 @@ class JobWorker:
                 )
             )
         return True
+
+    async def _maybe_consolidate(self) -> None:
+        runner = self._dream_runner
+        if runner is None:
+            return
+        try:
+            await runner.maybe_consolidate()
+        except Exception as error:
+            logger.warning(
+                structured_log(
+                    "dream_pass_failed",
+                    error_class=type(error).__name__,
+                )
+            )
 
     async def _run_with_heartbeat(self, job: MemoryJob) -> None:
         stop = asyncio.Event()

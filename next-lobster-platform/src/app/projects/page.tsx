@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, type ChangeEvent, type InputHTMLAttributes } from 'react';
 import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { BackButton } from '@/components/ui/BackButton';
@@ -8,6 +8,7 @@ import { PixelButton } from '@/components/ui/PixelButton';
 import { PixelInput } from '@/components/ui/PixelInput';
 import { ModalPortal } from '@/components/ui/ModalPortal';
 import { ProjectInfoMenu } from '@/components/projects/ProjectInfoMenu';
+import { importProjectFromFolder, importProjectFromGit } from '@/lib/api';
 import { useStore } from '@/store/useStore';
 import type { Lobster, Project, ProjectInput } from '@/types';
 
@@ -319,6 +320,130 @@ function getProjectIntro(project: Project): string {
   return project.description?.trim() || '这个项目还没有简介。';
 }
 
+function ProjectImportModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: (project: Project) => void;
+}) {
+  const [mode, setMode] = useState<'folder' | 'git'>('folder');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [remote, setRemote] = useState('');
+  const [branch, setBranch] = useState('main');
+  const [files, setFiles] = useState<Array<{ file: File; path: string }>>([]);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files || []);
+    setFiles(selected.map((file) => ({
+      file,
+      path: file.webkitRelativePath || file.name,
+    })));
+    if (!name.trim() && selected[0]) {
+      const first = selected[0].webkitRelativePath || selected[0].name;
+      setName(first.split('/')[0] || selected[0].name);
+    }
+  };
+
+  const submit = async () => {
+    setSaving(true);
+    setMessage('');
+    try {
+      const project = mode === 'git'
+        ? await importProjectFromGit({
+          name: name.trim(),
+          description: description.trim(),
+          gitRemote: remote.trim(),
+          gitBranch: branch.trim() || 'main',
+        })
+        : await importProjectFromFolder({
+          name: name.trim(),
+          description: description.trim(),
+          files,
+        });
+      onImported(project);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '导入项目失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <ModalPortal>
+      <div className="fixed inset-0 z-[210] flex items-center justify-center bg-pixel-black/70 p-3" role="dialog" aria-modal="true">
+        <section className="w-full max-w-2xl border-4 border-pixel-black bg-pixel-white" style={{ boxShadow: '8px 8px 0 #101010' }}>
+          <div className="flex items-center justify-between border-b-4 border-pixel-black p-4">
+            <div>
+              <p className="font-pixel text-xl font-bold text-pixel-black">导入已有项目</p>
+              <p className="mt-1 font-pixel text-xs text-pixel-black/55">导入后会生成一个新的不可变工作空间快照。</p>
+            </div>
+            <button type="button" onClick={onClose} className="h-9 w-9 border-2 border-pixel-black bg-pixel-red font-pixel text-xl text-pixel-white">x</button>
+          </div>
+          <div className="space-y-4 p-4">
+            <div className="grid grid-cols-2 gap-2">
+              {(['folder', 'git'] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  className={`border-2 border-pixel-black px-3 py-3 font-pixel text-sm ${mode === value ? 'bg-pixel-blue text-pixel-white' : 'bg-pixel-white text-pixel-black'}`}
+                >
+                  {value === 'folder' ? '本地文件夹' : '公共 Git 仓库'}
+                </button>
+              ))}
+            </div>
+            <div>
+              <label className="mb-1 block font-pixel text-sm font-bold text-pixel-black">项目名称</label>
+              <PixelInput value={name} onChange={setName} placeholder={mode === 'git' ? '留空则使用仓库名' : '例如：我的项目'} />
+            </div>
+            <div>
+              <label className="mb-1 block font-pixel text-sm font-bold text-pixel-black">项目简介</label>
+              <PixelInput value={description} onChange={setDescription} placeholder="可选" />
+            </div>
+            {mode === 'folder' ? (
+              <div className="border-2 border-dashed border-pixel-black p-4">
+                <input
+                  type="file"
+                  multiple
+                  onChange={handleFiles}
+                  {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)}
+                  className="w-full font-pixel text-sm text-pixel-black"
+                />
+                <p className="mt-2 font-pixel text-xs text-pixel-black/55">{files.length ? `已选择 ${files.length} 个文件` : '选择文件夹后上传其中的文件（自动排除 .git、node_modules 等目录）'}</p>
+              </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+                <div>
+                  <label className="mb-1 block font-pixel text-sm font-bold text-pixel-black">仓库地址</label>
+                  <PixelInput value={remote} onChange={setRemote} placeholder="https://github.com/org/repo.git" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-pixel text-sm font-bold text-pixel-black">分支</label>
+                  <PixelInput value={branch} onChange={setBranch} placeholder="main" />
+                </div>
+              </div>
+            )}
+            <p className="min-h-5 font-pixel text-xs text-pixel-red">{message}</p>
+          </div>
+          <div className="flex justify-end gap-2 border-t-4 border-pixel-black p-4">
+            <PixelButton variant="secondary" onClick={onClose}>取消</PixelButton>
+            <PixelButton
+              onClick={() => void submit()}
+              disabled={saving || (mode === 'folder' ? !files.length || !name.trim() : !remote.trim())}
+            >
+              {saving ? '导入中...' : '开始导入'}
+            </PixelButton>
+          </div>
+        </section>
+      </div>
+    </ModalPortal>
+  );
+}
+
 export default function ProjectsPage() {
   return (
     <Suspense fallback={<div className="p-8 text-center font-pixel text-pixel-black/50">加载中...</div>}>
@@ -342,6 +467,7 @@ function ProjectsPageInner() {
   } = useStore();
   const [form, setForm] = useState<ProjectInput>(() => emptyForm());
   const [isEditorOpen, setIsEditorOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -388,6 +514,12 @@ function ProjectsPageInner() {
     setForm(emptyForm());
     setMessage('');
     setIsEditorOpen(true);
+  };
+
+  const handleImported = async (project: Project) => {
+    await fetchProjects();
+    setIsImportOpen(false);
+    router.push(`/projects/${project.id}`);
   };
 
   const handleSave = async () => {
@@ -445,15 +577,26 @@ function ProjectsPageInner() {
             </h1>
             <p className="hidden font-pixel text-xl text-pixel-blue md:block">PROJECT WORKSPACES</p>
           </div>
-          <button
-            type="button"
-            onClick={handleNew}
-            className="flex h-[74px] w-[74px] shrink-0 items-center justify-center border-4 border-pixel-black bg-pixel-blue font-pixel text-4xl leading-none text-pixel-white md:hidden"
-            style={{ boxShadow: '4px 4px 0 #101010' }}
-            aria-label="新建项目"
-          >
-            +
-          </button>
+          <div className="flex shrink-0 gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={() => setIsImportOpen(true)}
+              className="flex h-[74px] w-[74px] items-center justify-center border-4 border-pixel-black bg-pixel-green font-pixel text-xl leading-none text-pixel-white"
+              style={{ boxShadow: '4px 4px 0 #101010' }}
+              aria-label="导入项目"
+            >
+              导入
+            </button>
+            <button
+              type="button"
+              onClick={handleNew}
+              className="flex h-[74px] w-[74px] items-center justify-center border-4 border-pixel-black bg-pixel-blue font-pixel text-4xl leading-none text-pixel-white"
+              style={{ boxShadow: '4px 4px 0 #101010' }}
+              aria-label="新建项目"
+            >
+              +
+            </button>
+          </div>
         </div>
         <p className="mt-2 font-pixel text-[1.2rem] leading-snug text-pixel-black/60 md:text-sm">
           每个项目对应服务器上的个人工作空间，可绑定单个 Agent 或多个 Agent 团队。
@@ -476,9 +619,14 @@ function ProjectsPageInner() {
             <p className="font-pixel text-[1.8rem] font-bold leading-none text-pixel-black md:text-xl">项目列表</p>
             <p className="mt-1 font-pixel text-[1.15rem] leading-none text-pixel-black/55 md:text-sm">{projects.length} 个工作空间</p>
           </div>
-          <PixelButton size="sm" onClick={handleNew} className="min-h-[48px] md:min-h-0">
-            新建
-          </PixelButton>
+          <div className="flex gap-2">
+            <PixelButton size="sm" onClick={() => setIsImportOpen(true)} className="min-h-[48px] md:min-h-0">
+              导入
+            </PixelButton>
+            <PixelButton size="sm" onClick={handleNew} className="min-h-[48px] md:min-h-0">
+              新建
+            </PixelButton>
+          </div>
         </div>
 
         <div className="max-h-[360px] overflow-y-auto p-3 md:max-h-[620px]">
@@ -537,6 +685,12 @@ function ProjectsPageInner() {
           onUpdate={updateForm}
           onToggleTeam={toggleTeam}
           onToggleAgent={toggleAgent}
+        />
+      )}
+      {isImportOpen && (
+        <ProjectImportModal
+          onClose={() => setIsImportOpen(false)}
+          onImported={(project) => void handleImported(project)}
         />
       )}
     </div>

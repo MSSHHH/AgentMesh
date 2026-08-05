@@ -18,7 +18,7 @@ MAX_REVIEW_CORRECTION_BYTES = 12_288
 ContentSizeBytes = Annotated[int, Field(ge=0, le=MAX_SOURCE_CONTENT_BYTES)]
 TotalContentSizeBytes = Annotated[int, Field(ge=0, le=MAX_TOTAL_SOURCE_CONTENT_BYTES)]
 
-MemoryType = Literal["semantic", "episodic", "procedural"]
+MemoryType = Literal["user", "project", "reference", "feedback"]
 ExecutionStatus = Literal["succeeded", "failed"]
 SourceType = Literal[
     "user_confirmation",
@@ -137,6 +137,8 @@ class MemorySearchResult(ContractModel):
     memory_id: NonEmptyString
     version_id: NonEmptyString
     type: MemoryType
+    description: str | None = None
+    valid_from: datetime | None = None
     content: NonEmptyString
     score: NonNegativeScore
     score_breakdown: ScoreBreakdown
@@ -148,8 +150,8 @@ class MemorySearchMetadata(ContractModel):
     retrieval_latency_ms: NonNegativeScore
     packed_token_count: Annotated[int, Field(ge=0)]
     memory_budget_tokens: Annotated[int, Field(ge=0, le=4_000)]
-    embedding_generation: Annotated[int, Field(ge=1)]
-    embedding_model: NonEmptyString
+    embedding_generation: Annotated[int, Field(ge=1)] | None = None
+    embedding_model: NonEmptyString | None = None
     target_model: NonEmptyString
     tokenizer_encoding: NonEmptyString
     lexical_candidate_count: Annotated[int, Field(ge=0)]
@@ -209,6 +211,7 @@ class ProjectMemoryDeletionRequest(ContractModel):
 class ReviewCandidate(ContractModel):
     candidate_id: NonEmptyString
     type: MemoryType
+    description: str | None = None
     topic_key: NonEmptyString
     content: NonEmptyString
     confidence: Annotated[float, Field(ge=0, le=1)]

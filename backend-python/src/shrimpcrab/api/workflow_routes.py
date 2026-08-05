@@ -12,17 +12,24 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shrimpcrab.api.models import ApiModel
+from shrimpcrab.api.workflow_models import WorkflowInterruptResponse
 from shrimpcrab.auth import AuthenticationError, JwtCodec
 from shrimpcrab.config import JwtSettings
 from shrimpcrab.persistence.workflow_models import (
     WorkflowDefinitionSnapshot,
+    WorkflowEvent,
     WorkflowExecution,
+    WorkflowInterrupt,
 )
 from shrimpcrab.principal import Principal
 from shrimpcrab.workflow.compiler import WorkflowCompiler
 from shrimpcrab.workflow.dsl_validation import DslValidationError, validate_workflow_dsl
 from shrimpcrab.workflow.results import NodeResultEnvelope
-from shrimpcrab.workflow.runtime import WorkflowAccessError, WorkflowRuntimeRepository
+from shrimpcrab.workflow.runtime import (
+    DuplicateInterruptResponseError,
+    WorkflowAccessError,
+    WorkflowRuntimeRepository,
+)
 
 SessionDependency = Callable[[], AsyncIterator[AsyncSession]]
 
@@ -193,6 +200,95 @@ def create_workflow_router(
             ) from exc
         return {"execution": await _execution_view(session, execution)}
 
+    @router.post("/executions/{execution_id}/pause")
+    async def pause_execution(
+        execution_id: str,
+        principal: Annotated[Principal, Depends(principal_from_header)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        try:
+            execution = await WorkflowRuntimeRepository(session).request_pause(
+                principal,
+                execution_id,
+            )
+        except WorkflowAccessError as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "Workflow execution not found.",
+            ) from exc
+        return {"execution": await _execution_view(session, execution)}
+
+    @router.post("/executions/{execution_id}/resume")
+    async def resume_execution(
+        execution_id: str,
+        principal: Annotated[Principal, Depends(principal_from_header)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        try:
+            execution = await WorkflowRuntimeRepository(
+                session
+            ).request_resume(
+                principal,
+                execution_id,
+            )
+        except WorkflowAccessError as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "Workflow execution not found.",
+            ) from exc
+        return {"execution": await _execution_view(session, execution)}
+
+    @router.post(
+        "/executions/{execution_id}/interrupts/{interrupt_id}/respond",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def respond_to_interrupt(
+        execution_id: str,
+        interrupt_id: str,
+        body: WorkflowInterruptResponse,
+        principal: Annotated[Principal, Depends(principal_from_header)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        interrupt = await session.scalar(
+            select(WorkflowInterrupt).where(
+                WorkflowInterrupt.id == interrupt_id
+            )
+        )
+        if interrupt is None or interrupt.execution_id != execution_id:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "Workflow interrupt not found.",
+            )
+        try:
+            await WorkflowRuntimeRepository(session).respond_interrupt(
+                principal,
+                interrupt_id,
+                response={
+                    "approved": body.approved,
+                    "comment": body.comment or "",
+                },
+            )
+        except DuplicateInterruptResponseError:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                "Workflow interrupt response was already accepted.",
+            ) from None
+        except ValueError as exc:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                str(exc),
+            ) from exc
+        try:
+            execution = await WorkflowRuntimeRepository(
+                session
+            ).get_execution(principal, execution_id)
+        except WorkflowAccessError as exc:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "Workflow execution not found.",
+            ) from exc
+        return {"execution": await _execution_view(session, execution)}
+
     return router
 
 
@@ -210,6 +306,21 @@ async def _execution_view(
     )
     if snapshot is None:
         raise RuntimeError("workflow definition snapshot is missing")
+    interrupts = (
+        await session.scalars(
+            select(WorkflowInterrupt)
+            .where(WorkflowInterrupt.execution_id == execution.id)
+            .order_by(WorkflowInterrupt.created_at)
+        )
+    ).all()
+    events = (
+        await session.scalars(
+            select(WorkflowEvent)
+            .where(WorkflowEvent.execution_id == execution.id)
+            .order_by(WorkflowEvent.sequence)
+            .limit(5_000)
+        )
+    ).all()
     return {
         "id": execution.id,
         "userId": execution.tenant_id,
@@ -225,11 +336,38 @@ async def _execution_view(
         "completedAt": (execution.completed_at.isoformat() if execution.completed_at else None),
         "workflowDsl": snapshot.dsl,
         "nodeStates": {},
-        "events": [],
+        "events": [
+            {
+                "id": event.id,
+                "timestamp": event.created_at.isoformat(),
+                "type": event.type,
+                "nodeId": event.node_id,
+                "message": str(event.payload.get("message") or event.type),
+                "details": dict(event.payload),
+                "sequence": event.sequence,
+            }
+            for event in events
+        ],
         "artifacts": [],
         "currentNodeIds": [],
         "finalOutput": _final_output(execution.final_result),
         "error": execution.error_detail,
+        "interrupts": [
+            {
+                "id": interrupt.id,
+                "nodeId": interrupt.node_id,
+                "prompt": interrupt.prompt,
+                "status": interrupt.status,
+                "response": interrupt.response,
+                "createdAt": interrupt.created_at.isoformat(),
+                "respondedAt": (
+                    interrupt.responded_at.isoformat()
+                    if interrupt.responded_at
+                    else None
+                ),
+            }
+            for interrupt in interrupts
+        ],
     }
 
 
@@ -283,8 +421,6 @@ def _request_key(user_id: str, request: ExecuteWorkflowRequest) -> str:
 
 
 def _legacy_status(status_value: str) -> str:
-    if status_value in {"interrupted"}:
-        return "queued"
     if status_value in {"cancelling"}:
         return "running"
     if status_value == "timed-out":

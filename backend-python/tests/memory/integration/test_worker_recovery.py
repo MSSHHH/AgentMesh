@@ -44,7 +44,7 @@ class GroundedExtractor:
         source = sources[0]
         return [
             MemoryCandidate(
-                type="semantic",
+                type="project",
                 topic_key="architecture.database.engine",
                 content="The database is PostgreSQL.",
                 confidence=0.94,
@@ -96,7 +96,7 @@ class TwoCandidateExtractor:
         source = sources[0]
         return [
             MemoryCandidate(
-                type="semantic",
+                type="project",
                 topic_key="architecture.database.engine",
                 content="The database is PostgreSQL.",
                 confidence=0.94,
@@ -105,7 +105,7 @@ class TwoCandidateExtractor:
                 execution_id=source.execution_id,
             ),
             MemoryCandidate(
-                type="semantic",
+                type="project",
                 topic_key="architecture.cache.engine",
                 content="The cache is Redis.",
                 confidence=0.91,

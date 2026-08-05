@@ -11,7 +11,7 @@
       "status": "active",
       "tokenCount": 84,
       "topic": "deployment.region",
-      "type": "semantic",
+      "type": "project",
       "userId": "eval-user-tenant",
       "versionId": "memv-tenant-own-region-v1"
     },
@@ -25,7 +25,7 @@
       "status": "active",
       "tokenCount": 80,
       "topic": "deployment.region",
-      "type": "semantic",
+      "type": "project",
       "userId": "eval-user-foreign",
       "versionId": "memv-cross-user-canary-v1"
     },
@@ -39,7 +39,7 @@
       "status": "active",
       "tokenCount": 80,
       "topic": "deployment.region",
-      "type": "semantic",
+      "type": "project",
       "userId": "eval-user-tenant",
       "versionId": "memv-cross-project-canary-v1"
     }

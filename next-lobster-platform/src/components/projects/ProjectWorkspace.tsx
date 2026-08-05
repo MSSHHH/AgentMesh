@@ -9,7 +9,7 @@ import { AgentConfigModal } from '@/components/agent/AgentConfigModal';
 import { ModalPortal } from '@/components/ui/ModalPortal';
 import { PixelButton } from '@/components/ui/PixelButton';
 import { PixelInput } from '@/components/ui/PixelInput';
-import { deleteProjectFile, fetchProjectDeliverables, fetchProjectExecutions, fetchProjectFileContent, fetchProjectFiles, fetchWorkflowExecution, renameProjectFile, reviewProjectDeliverable, startWorkflowExecution } from '@/lib/api';
+import { cancelWorkflowExecution, deleteProjectFile, fetchProjectDeliverables, fetchProjectExecutions, fetchProjectFileContent, fetchProjectFiles, fetchWorkflowExecution, pauseWorkflowExecution, renameProjectFile, respondToWorkflowInterrupt, resumeWorkflowExecution, reviewProjectDeliverable, startWorkflowExecution } from '@/lib/api';
 import { API_BASE } from '@/lib/runtime';
 import { useOpenClawDesktopBridge } from '@/lib/desktop';
 import { buildWorkflowDslFromCanvas } from '@/lib/workflowDsl';
@@ -18,6 +18,7 @@ import { useStore } from '@/store/useStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useWorkflowEvents } from '@/hooks/useWorkflowEvents';
 import { WorkflowTaskBoard } from '@/components/projects/WorkflowTaskBoard';
+import { ProjectMcpConfig } from '@/components/projects/ProjectMcpConfig';
 import type {
   Architecture,
   Deliverable,
@@ -97,6 +98,7 @@ export function ProjectWorkspace({
   const [preview, setPreview] = useState<FilePreviewState | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [teamBindingOpen, setTeamBindingOpen] = useState(false);
+  const [mcpConfigOpen, setMcpConfigOpen] = useState(false);
   const [bindingTeamIds, setBindingTeamIds] = useState<string[]>(project.teamIds);
   const [bindingAgentIds, setBindingAgentIds] = useState<string[]>(boundAgentIds);
   const [bindingSaving, setBindingSaving] = useState(false);
@@ -108,6 +110,8 @@ export function ProjectWorkspace({
   const [chatDraft, setChatDraft] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [latestExecution, setLatestExecution] = useState<WorkflowExecution | null>(null);
+  const [cancellingExecution, setCancellingExecution] = useState(false);
+  const [pausingExecution, setPausingExecution] = useState(false);
   const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
   const [reviewingDeliverableId, setReviewingDeliverableId] = useState<string | null>(null);
   const token = useAuthStore((state) => state.token);
@@ -586,6 +590,81 @@ export function ProjectWorkspace({
     }
   };
 
+  const interruptExecution = useCallback(async () => {
+    if (!latestExecution) return;
+    setCancellingExecution(true);
+    try {
+      const updated = await cancelWorkflowExecution(latestExecution.id);
+      setLatestExecution(updated);
+      const tracked = executionSessionRef.current[latestExecution.id];
+      if (tracked) {
+        appendMessage(
+          tracked.teamKey,
+          tracked.sessionId,
+          makeMessage('system', '已发送中断请求，正在停止当前执行…')
+        );
+      }
+    } catch (error) {
+      appendMessage(
+        activeTargetKey,
+        executionSessionRef.current[latestExecution.id]?.sessionId ?? '',
+        makeMessage('error', error instanceof Error ? error.message : '中断执行失败')
+      );
+    } finally {
+      setCancellingExecution(false);
+    }
+  }, [latestExecution, appendMessage, activeTargetKey]);
+
+  const pauseExecution = useCallback(async () => {
+    if (!latestExecution) return;
+    setPausingExecution(true);
+    try {
+      const updated = await pauseWorkflowExecution(latestExecution.id);
+      setLatestExecution(updated);
+      const tracked = executionSessionRef.current[latestExecution.id];
+      if (tracked) {
+        appendMessage(
+          tracked.teamKey,
+          tracked.sessionId,
+          makeMessage('system', '已发送暂停请求，当前节点完成后将暂停。')
+        );
+      }
+    } catch (error) {
+      appendMessage(
+        activeTargetKey,
+        executionSessionRef.current[latestExecution.id]?.sessionId ?? '',
+        makeMessage('error', error instanceof Error ? error.message : '暂停执行失败')
+      );
+    } finally {
+      setPausingExecution(false);
+    }
+  }, [latestExecution, appendMessage, activeTargetKey]);
+
+  const resumeExecution = useCallback(async () => {
+    if (!latestExecution) return;
+    setPausingExecution(true);
+    try {
+      const updated = await resumeWorkflowExecution(latestExecution.id);
+      setLatestExecution(updated);
+      const tracked = executionSessionRef.current[latestExecution.id];
+      if (tracked) {
+        appendMessage(
+          tracked.teamKey,
+          tracked.sessionId,
+          makeMessage('system', '已发送恢复请求，任务将继续执行。')
+        );
+      }
+    } catch (error) {
+      appendMessage(
+        activeTargetKey,
+        executionSessionRef.current[latestExecution.id]?.sessionId ?? '',
+        makeMessage('error', error instanceof Error ? error.message : '恢复执行失败')
+      );
+    } finally {
+      setPausingExecution(false);
+    }
+  }, [latestExecution, appendMessage, activeTargetKey]);
+
   return (
     <section className="mt-4 min-w-0 overflow-hidden border-4 border-pixel-black bg-pixel-white" style={{ boxShadow: '6px 6px 0 #101010' }}>
       <div className="border-b-4 border-pixel-black p-4">
@@ -593,6 +672,13 @@ export function ProjectWorkspace({
           <div className="min-w-0">
             <p className="font-pixel text-[1.75rem] font-bold leading-none text-pixel-black md:text-2xl">{project.name}</p>
             <p className="mt-2 max-w-5xl font-pixel text-[1.05rem] leading-snug text-pixel-black/65 md:text-sm">{getProjectIntro(project)}</p>
+            <button
+              type="button"
+              onClick={() => setMcpConfigOpen(true)}
+              className="mt-2 inline-flex items-center gap-1 border-2 border-pixel-black bg-pixel-white px-2 py-1 font-pixel text-[10px] text-pixel-black/70 transition-colors hover:bg-pixel-yellow/40"
+            >
+              🔌 MCP 配置
+            </button>
           </div>
           <TeamManagementCard
             teams={boundTeams}
@@ -666,6 +752,42 @@ export function ProjectWorkspace({
               </div>
 
               <PlanProgressPanel execution={latestExecution} />
+              <ApprovalPromptCard
+                execution={latestExecution}
+                onResponded={setLatestExecution}
+              />
+              {latestExecution &&
+                !TERMINAL_STATUSES.includes(latestExecution.status) && (
+                  <div className="mt-2 flex gap-2">
+                    {latestExecution.status === 'paused' ? (
+                      <button
+                        type="button"
+                        onClick={() => void resumeExecution()}
+                        disabled={pausingExecution}
+                        className="min-h-[32px] flex-1 border-2 border-pixel-black bg-pixel-green px-2 font-pixel text-xs text-pixel-white disabled:opacity-50"
+                      >
+                        {pausingExecution ? '恢复中…' : '继续执行'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void pauseExecution()}
+                        disabled={pausingExecution}
+                        className="min-h-[32px] flex-1 border-2 border-pixel-black bg-pixel-yellow px-2 font-pixel text-xs text-pixel-black disabled:opacity-50"
+                      >
+                        {pausingExecution ? '暂停中…' : '暂停执行'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void interruptExecution()}
+                      disabled={cancellingExecution}
+                      className="min-h-[32px] border-2 border-pixel-black bg-pixel-red px-2 font-pixel text-xs text-pixel-white disabled:opacity-50"
+                    >
+                      {cancellingExecution ? '终止中…' : '终止'}
+                    </button>
+                  </div>
+                )}
             </div>
 
             <div className="min-h-0 overflow-y-auto p-3">
@@ -731,6 +853,15 @@ export function ProjectWorkspace({
       </div>
 
       {preview && <FilePreviewModal preview={preview} projectId={project.id} onClose={() => setPreview(null)} />}
+      {mcpConfigOpen && (
+        <ProjectMcpConfig
+          projectId={project.id}
+          projectName={project.name}
+          token={token || ''}
+          onClose={() => setMcpConfigOpen(false)}
+          onSaved={() => void fetchProjects()}
+        />
+      )}
       {teamBindingOpen && (
         <TeamBindingModal
           teams={architectures}
@@ -1626,6 +1757,12 @@ function buildExecutionReply(execution: WorkflowExecution): string {
   if (execution.status === 'queued' || execution.status === 'running') {
     return '团队任务仍在执行中。请保持页面打开，或稍后刷新项目查看最新进度。';
   }
+  if (execution.status === 'interrupted') {
+    return '团队任务已暂停，等待你的审批。请在上方审批卡片中同意或拒绝。';
+  }
+  if (execution.status === 'paused') {
+    return '团队任务已暂停。点击「继续执行」从断点恢复。';
+  }
   if (execution.status === 'failed') return execution.error || '执行失败，但服务端没有返回具体错误。';
   if (execution.status === 'cancelled') return '执行已取消。';
   const finalOutput = execution.finalOutput?.trim();
@@ -1680,6 +1817,8 @@ function executionStatusLabel(status: WorkflowExecutionStatus): string {
   const labels: Record<WorkflowExecutionStatus, string> = {
     queued: '排队中',
     running: '执行中',
+    interrupted: '等待审批',
+    paused: '已暂停',
     succeeded: '已完成',
     failed: '失败',
     cancelled: '已取消',
@@ -1690,7 +1829,76 @@ function executionStatusLabel(status: WorkflowExecutionStatus): string {
 function executionStatusClass(status: WorkflowExecutionStatus): string {
   if (status === 'succeeded') return 'bg-pixel-green text-pixel-white';
   if (status === 'failed' || status === 'cancelled') return 'bg-pixel-red text-pixel-white';
+  if (status === 'paused') return 'bg-pixel-blue text-pixel-white';
   return 'bg-pixel-yellow text-pixel-black';
+}
+
+function ApprovalPromptCard({
+  execution,
+  onResponded,
+}: {
+  execution: WorkflowExecution | null;
+  onResponded: (execution: WorkflowExecution) => void;
+}) {
+  const [comment, setComment] = useState('');
+  const [responding, setResponding] = useState(false);
+  const pending = (execution?.interrupts || []).filter(
+    (interrupt) => interrupt.status === 'pending'
+  );
+  if (pending.length === 0 || !execution) return null;
+
+  const respond = async (approved: boolean) => {
+    setResponding(true);
+    try {
+      const updated = await respondToWorkflowInterrupt(execution.id, pending[0].id, {
+        approved,
+        comment: comment.trim() || undefined,
+      });
+      onResponded(updated);
+    } catch (error) {
+      // Surface the failure inline; keep the card visible for retry.
+      setComment(
+        error instanceof Error ? error.message : '响应审批请求失败，请重试'
+      );
+    } finally {
+      setResponding(false);
+    }
+  };
+
+  return (
+    <div className="mt-2 border-4 border-pixel-black bg-pixel-yellow p-3">
+      <p className="font-pixel text-sm font-bold text-pixel-black">需要你的审批</p>
+      <p className="mt-1 whitespace-pre-wrap break-words font-pixel text-xs text-pixel-black/80">
+        {pending[0].prompt}
+      </p>
+      <textarea
+        value={comment}
+        onChange={(event) => setComment(event.target.value)}
+        placeholder="补充说明（可选）"
+        rows={2}
+        className="mt-2 w-full resize-none border-2 border-pixel-black bg-pixel-white p-2 font-pixel text-xs text-pixel-black outline-none"
+        disabled={responding}
+      />
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={() => void respond(true)}
+          disabled={responding}
+          className="min-h-[32px] flex-1 border-2 border-pixel-black bg-pixel-green px-2 font-pixel text-xs text-pixel-white disabled:opacity-50"
+        >
+          同意
+        </button>
+        <button
+          type="button"
+          onClick={() => void respond(false)}
+          disabled={responding}
+          className="min-h-[32px] flex-1 border-2 border-pixel-black bg-pixel-red px-2 font-pixel text-xs text-pixel-white disabled:opacity-50"
+        >
+          拒绝
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function getExecutionProgress(execution: WorkflowExecution | null): { completed: number; total: number; percent: number } {

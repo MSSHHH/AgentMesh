@@ -259,6 +259,113 @@ export function ConditionNode({ data, selected }: NodeProps<Node<ConditionNodeDa
 }
 
 // ─── Start / End Nodes ────────────────────────────────────────────────────────
+export interface ApprovalNodeData {
+  label: string;
+  prompt?: string;
+  [key: string]: unknown;
+}
+
+export function ApprovalNode({ data, selected }: NodeProps<Node<ApprovalNodeData> >) {
+  const label = data.label || '审批';
+  const prompt = data.prompt || '';
+
+  return (
+    <div className="relative" style={{ width: 200, height: 100 }}>
+      <svg
+        width="200"
+        height="100"
+        viewBox="0 0 200 100"
+        className="absolute inset-0"
+        style={{ overflow: 'visible' }}
+      >
+        {selected && (
+          <rect
+            x="6"
+            y="6"
+            width="188"
+            height="88"
+            rx="14"
+            fill="#f59e0b"
+            stroke="#facc15"
+            strokeWidth="6"
+          />
+        )}
+        <rect
+          x="10"
+          y="10"
+          width="180"
+          height="80"
+          rx="12"
+          fill="#f59e0b"
+          stroke="#101010"
+          strokeWidth="4"
+        />
+      </svg>
+      <div
+        className="absolute font-pixel text-center pointer-events-none"
+        style={{
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          width: '78%',
+        }}
+      >
+        <div className="font-pixel text-base text-pixel-black font-bold text-center leading-tight truncate">
+          {label}
+        </div>
+        {prompt && (
+          <div className="font-pixel text-[9px] text-pixel-black/70 text-center leading-tight truncate mt-0.5">
+            {prompt}
+          </div>
+        )}
+        <div className="mt-1 text-center text-[9px] font-bold text-pixel-black/80">
+          右=同意 · 下=拒绝
+        </div>
+      </div>
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="input"
+        style={{
+          background: '#f59e0b',
+          border: '3px solid #101010',
+          width: 14,
+          height: 14,
+          left: -7,
+          top: '50%',
+        }}
+      />
+      <Handle
+        id="approved"
+        type="source"
+        position={Position.Right}
+        style={{
+          background: '#22c55e',
+          border: '3px solid #101010',
+          width: 14,
+          height: 14,
+          right: -7,
+          top: '50%',
+        }}
+      />
+      <Handle
+        id="rejected"
+        type="source"
+        position={Position.Bottom}
+        style={{
+          background: '#ef4444',
+          border: '3px solid #101010',
+          width: 14,
+          height: 14,
+          bottom: -7,
+          left: '50%',
+          transform: 'translateX(-50%)',
+        }}
+      />
+    </div>
+  );
+}
+
 export function StartNode({ data }: NodeProps<Node<{ label: string }>>) {
   return (
     <div
@@ -304,6 +411,7 @@ function EndNode({ data }: NodeProps<Node<{ label: string }>>) {
 const nodeTypes = {
   agentNode: AgentNode,
   conditionNode: ConditionNode,
+  approvalNode: ApprovalNode,
   startNode: StartNode,
   endNode: EndNode,
 };
@@ -431,6 +539,7 @@ type NodeTemplate = {
 const NODE_TEMPLATES: NodeTemplate[] = [
   { type: 'agentNode', label: '成员节点', color: 'bg-pixel-green', description: '普通工作成员' },
   { type: 'conditionNode', label: '条件判断', color: 'bg-pixel-purple', description: '右=是，下=否' },
+  { type: 'approvalNode', label: '人工审批', color: 'bg-pixel-yellow', description: '右=同意，下=拒绝' },
   { type: 'endNode', label: '终点', color: 'bg-pixel-black', description: '流程终点' },
 ];
 
@@ -730,6 +839,11 @@ export default function NodeCanvas({
         };
       } else if (template.type === 'conditionNode') {
         newData = { label: '条件' };
+      } else if (template.type === 'approvalNode') {
+        newData = {
+          label: '人工审批',
+          prompt: '是否同意继续执行？',
+        };
       } else if (template.type === 'startNode') {
         newData = { label: '用户输入' };
       } else if (template.type === 'endNode') {
@@ -851,6 +965,7 @@ export default function NodeCanvas({
             style={{ width: 120, height: 86 }}
             nodeColor={(node) => {
               if (node.type === 'conditionNode') return '#a855f7';
+              if (node.type === 'approvalNode') return '#f59e0b';
               if (node.type === 'startNode') return '#22c55e';
               if (node.type === 'endNode') return '#ef4444';
               const d = node.data as AgentNodeData;
@@ -1049,6 +1164,35 @@ export default function NodeCanvas({
                   </div>
                   <div className="bg-pixel-purple/20 border-3 border-pixel-purple p-2 font-pixel text-xs text-pixel-purple">
                     ⚡ 右侧=是(绿) · 下侧=否(红) · 左侧接收输入
+                  </div>
+                </>
+              )}
+
+              {/* Approval node editor */}
+              {selectedNode.type === 'approvalNode' && (
+                <>
+                  <div>
+                    <label className="font-pixel text-xs text-pixel-black/60 block mb-1">审批名称</label>
+                    <input
+                      type="text"
+                      value={(selectedNodeData as ApprovalNodeData).label || ''}
+                      onChange={(e) => updateNodeData(selectedNodeId!, 'label', e.target.value)}
+                      placeholder="如: 发布审批"
+                      className="w-full bg-pixel-white border-3 border-pixel-black font-pixel text-sm px-3 py-2 focus:outline-none focus:border-pixel-blue"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-pixel text-xs text-pixel-black/60 block mb-1">审批提示（展示给用户的问题）</label>
+                    <textarea
+                      value={(selectedNodeData as ApprovalNodeData).prompt || ''}
+                      onChange={(e) => updateNodeData(selectedNodeId!, 'prompt', e.target.value)}
+                      placeholder="如: 是否同意将当前改动发布到生产环境？"
+                      rows={3}
+                      className="w-full bg-pixel-white border-3 border-pixel-black font-pixel text-sm px-3 py-2 focus:outline-none focus:border-pixel-blue resize-none"
+                    />
+                  </div>
+                  <div className="bg-pixel-yellow/30 border-3 border-pixel-yellow p-2 font-pixel text-xs text-pixel-black/80">
+                    🛑 执行到该节点时会暂停，等待用户在对话面板中同意或拒绝后继续。
                   </div>
                 </>
               )}

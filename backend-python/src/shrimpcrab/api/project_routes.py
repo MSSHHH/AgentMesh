@@ -1,14 +1,25 @@
 """Project CRUD and immutable workspace snapshot routes."""
 
+import asyncio
 import io
 import uuid
 import zipfile
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +31,7 @@ from shrimpcrab.memory.gateway import MemoryGateway, curation_request_from_outco
 from shrimpcrab.persistence.control_plane import Deliverable, Project
 from shrimpcrab.persistence.jobs import JobRepository
 from shrimpcrab.principal import Principal
+from shrimpcrab.projects.import_service import collect_uploaded_entries, import_public_git
 from shrimpcrab.storage.contracts import ArtifactStore, ObjectIdentity
 from shrimpcrab.storage.paths import normalize_logical_path
 from shrimpcrab.storage.snapshots import SnapshotManifest, SnapshotStore
@@ -119,6 +131,7 @@ class ProjectRequest(ApiModel):
     gantt_plan: list[dict[str, Any]] = Field(default_factory=list)
     git_remote: str = ""
     git_branch: str = "main"
+    mcp_servers: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ProjectUpdate(ApiModel):
@@ -132,6 +145,17 @@ class ProjectUpdate(ApiModel):
     gantt_plan: list[dict[str, Any]] | None = None
     git_remote: str | None = None
     git_branch: str | None = None
+    mcp_servers: list[dict[str, Any]] | None = None
+
+
+class GitProjectImportRequest(ApiModel):
+    name: str = Field(default="", max_length=200)
+    description: str = Field(default="", max_length=10_000)
+    icon: str = "/project-icons/folder-blue.svg"
+    git_remote: str = Field(min_length=1, max_length=2_000)
+    git_branch: str = Field(default="main", max_length=255)
+    team_ids: list[str] = Field(default_factory=list)
+    agent_ids: list[str] = Field(default_factory=list)
 
 
 class RenameFileRequest(ApiModel):
@@ -153,6 +177,9 @@ def create_project_router(
     jwt_settings: JwtSettings,
     artifacts: ArtifactStore,
     memory_gateway: MemoryGateway | None = None,
+    max_upload_bytes: int = 512 * 1024 * 1024,
+    max_import_entries: int = 10_000,
+    import_timeout_seconds: int = 180,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/projects", tags=["projects"])
     authenticate = BearerPrincipal(jwt_settings)
@@ -200,6 +227,7 @@ def create_project_router(
             git_remote=request.git_remote,
             git_branch=request.git_branch,
             git_commit="",
+            mcp_servers=request.mcp_servers,
             status="active",
             last_opened_at=now,
             created_at=now,
@@ -207,6 +235,96 @@ def create_project_router(
         )
         session.add(row)
         await session.flush()
+        return {"project": _project_view(row)}
+
+    @router.post("/import/folder", status_code=status.HTTP_201_CREATED)
+    async def import_folder_project(
+        name: Annotated[str, Form(min_length=1, max_length=200)],
+        files: Annotated[list[UploadFile], File(...)],
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+        description: Annotated[str, Form(max_length=10_000)] = "",
+        icon: Annotated[str, Form(max_length=500)] = "/project-icons/folder-blue.svg",
+    ) -> dict[str, Any]:
+        uploaded: list[tuple[str, bytes]] = []
+        total = 0
+        for item in files:
+            filename = item.filename or ""
+            content = await item.read(max_upload_bytes + 1)
+            total += len(content)
+            if total > max_upload_bytes:
+                raise HTTPException(
+                    status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    f"项目大小不能超过 {max_upload_bytes} 字节",
+                )
+            uploaded.append((filename, content))
+        try:
+            entries = collect_uploaded_entries(
+                uploaded,
+                max_entries=max_import_entries,
+                max_bytes=max_upload_bytes,
+            )
+        except ValueError as error:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+        row = await _create_imported_project(
+            snapshots,
+            session,
+            principal,
+            entries=entries,
+            name=name,
+            description=description,
+            icon=icon,
+            team_ids=[],
+            agent_ids=[],
+            git_remote="",
+            git_branch="main",
+            git_commit="",
+        )
+        await _enqueue_snapshot_memory(
+            memory_gateway, principal, row, operation="import:folder"
+        )
+        return {"project": _project_view(row)}
+
+    @router.post("/import/git", status_code=status.HTTP_201_CREATED)
+    async def import_git_project(
+        request: GitProjectImportRequest,
+        principal: Annotated[Principal, Depends(authenticate)],
+        session: Annotated[AsyncSession, Depends(session_dependency)],
+    ) -> dict[str, Any]:
+        try:
+            imported = await asyncio.wait_for(
+                asyncio.to_thread(
+                    import_public_git,
+                    request.git_remote,
+                    branch=request.git_branch,
+                    max_entries=max_import_entries,
+                    max_bytes=max_upload_bytes,
+                    timeout_seconds=import_timeout_seconds,
+                ),
+                timeout=import_timeout_seconds + 5,
+            )
+        except (TimeoutError, ValueError) as error:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error)) from error
+        project_name = request.name.strip() or _git_project_name(imported.remote)
+        if not project_name:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "无法从仓库地址推断项目名称")
+        row = await _create_imported_project(
+            snapshots,
+            session,
+            principal,
+            entries=imported.entries,
+            name=project_name,
+            description=request.description,
+            icon=request.icon,
+            team_ids=request.team_ids,
+            agent_ids=request.agent_ids,
+            git_remote=imported.remote,
+            git_branch=imported.branch,
+            git_commit=imported.commit,
+        )
+        await _enqueue_snapshot_memory(
+            memory_gateway, principal, row, operation="import:git"
+        )
         return {"project": _project_view(row)}
 
     @router.get("/{project_id}/deliverables")
@@ -483,6 +601,58 @@ def create_project_router(
     return router
 
 
+async def _create_imported_project(
+    snapshots: SnapshotStore,
+    session: AsyncSession,
+    principal: Principal,
+    *,
+    entries: dict[str, bytes],
+    name: str,
+    description: str,
+    icon: str,
+    team_ids: list[str],
+    agent_ids: list[str],
+    git_remote: str,
+    git_branch: str,
+    git_commit: str,
+) -> Project:
+    clean_name = name.strip()
+    if not clean_name:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "项目名称不能为空")
+    snapshot_id = await snapshots.create_snapshot(principal, entries)
+    now = datetime.now(UTC)
+    row = Project(
+        id=uuid.uuid4().hex,
+        user_id=principal.user_id,
+        name=clean_name,
+        description=description,
+        notes="",
+        icon=icon,
+        workspace_snapshot_id=snapshot_id,
+        team_ids=team_ids,
+        agent_ids=agent_ids,
+        gantt_enabled=False,
+        gantt_plan=[],
+        git_remote=git_remote,
+        git_branch=git_branch,
+        git_commit=git_commit,
+        mcp_servers=[],
+        status="active",
+        last_opened_at=now,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    await session.flush()
+    return row
+
+
+def _git_project_name(remote: str) -> str:
+    path = urlparse(remote).path.rstrip("/")
+    name = path.rsplit("/", 1)[-1] if path else ""
+    return name.removesuffix(".git").strip()
+
+
 async def _owned_project(
     session: AsyncSession,
     principal: Principal,
@@ -566,6 +736,7 @@ def _project_view(row: Project) -> dict[str, Any]:
         "gitRemote": row.git_remote,
         "gitBranch": row.git_branch,
         "gitCommit": row.git_commit or "",
+        "mcpServers": row.mcp_servers,
         "status": row.status,
         "lastOpenedAt": row.last_opened_at.isoformat() if row.last_opened_at else None,
         "createdAt": row.created_at.isoformat(),

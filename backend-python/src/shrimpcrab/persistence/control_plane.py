@@ -85,6 +85,9 @@ class MarketAgentVersion(Base):
     checksum: Mapped[str] = mapped_column(String(128), nullable=False)
     changelog: Mapped[str] = mapped_column(Text, nullable=False, default="")
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    manifest: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -121,6 +124,29 @@ class Cave(TimestampMixin, Base):
     color: Mapped[str] = mapped_column(String(32), nullable=False, default="#3b82f6")
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class Skill(TimestampMixin, Base):
+    """User-scoped skill library: reusable SKILL.md / zip assets that agents
+    reference by id instead of each carrying their own copy."""
+
+    __tablename__ = "skills"
+    __table_args__ = (
+        Index("ix_skills_owner", "user_id"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[str] = mapped_column(String(ID_LENGTH), primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    archive: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
 
 
 class Agent(TimestampMixin, Base):
@@ -315,6 +341,10 @@ class Project(TimestampMixin, Base):
     git_commit: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
     last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 项目级 MCP 服务器配置（绑资源实例：不同项目连不同的库/服务）
+    mcp_servers: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
 
 
 class SocialPost(TimestampMixin, Base):

@@ -24,6 +24,8 @@ const NODE_STATUS_META: Record<WorkflowNodeExecutionStatus, { label: string; cla
 const EXECUTION_STATUS_META: Record<WorkflowExecutionStatus, { label: string; className: string }> = {
   queued: { label: '排队中', className: 'bg-pixel-yellow text-pixel-black' },
   running: { label: '执行中', className: 'bg-pixel-yellow text-pixel-black' },
+  interrupted: { label: '等待审批', className: 'bg-pixel-yellow text-pixel-black' },
+  paused: { label: '已暂停', className: 'bg-pixel-blue text-pixel-white' },
   succeeded: { label: '已完成', className: 'bg-pixel-green text-pixel-white' },
   failed: { label: '失败', className: 'bg-pixel-red text-pixel-white' },
   cancelled: { label: '已取消', className: 'bg-pixel-red text-pixel-white' },

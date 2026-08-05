@@ -1,13 +1,17 @@
 from shrimpcrab.memory.domain.authority import activation_threshold
 
 
-def test_semantic_memory_requires_artifact_level_authority() -> None:
-    assert activation_threshold("semantic") == 60
+def test_project_memory_requires_artifact_level_authority() -> None:
+    assert activation_threshold("project") == 60
 
 
-def test_verified_execution_is_required_for_episodic_memory() -> None:
-    assert activation_threshold("episodic") == 90
+def test_user_memory_requires_confirmed_authority() -> None:
+    assert activation_threshold("user") == 80
 
 
-def test_procedural_memory_requires_formal_document_authority() -> None:
-    assert activation_threshold("procedural") == 80
+def test_reference_memory_requires_verified_authority() -> None:
+    assert activation_threshold("reference") == 70
+
+
+def test_feedback_memory_requires_correction_level_authority() -> None:
+    assert activation_threshold("feedback") == 85
