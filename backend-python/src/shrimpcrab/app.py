@@ -35,6 +35,7 @@ from shrimpcrab.integrations.feishu_gateway import FeishuGatewayService
 from shrimpcrab.memory.bridge import MemoryWorkerService
 from shrimpcrab.memory.config import Settings as ProjectMemorySettings
 from shrimpcrab.memory.gateway import DurableMemoryJobPublisher, MemoryGateway
+from shrimpcrab.memory.mem0_client import Mem0Client
 from shrimpcrab.memory.shared import LazyMemoryRetrieval, settings_from_backend
 from shrimpcrab.observability import CorrelationIdMiddleware
 from shrimpcrab.persistence.database import Database
@@ -75,7 +76,20 @@ def create_role_app(
         if resolved_settings.storage.backend.value == "s3"
         else LocalStore(resolved_settings.storage.local_root)
     )
-    lazy_memory = LazyMemoryRetrieval(resolved_settings) if database is not None else None
+    use_mem0 = resolved_settings.memory.provider == "mem0"
+    lazy_memory = (
+        LazyMemoryRetrieval(resolved_settings) if database is not None and not use_mem0 else None
+    )
+    mem0_client = (
+        Mem0Client(
+            resolved_settings.memory.mem0_base_url,
+            resolved_settings.memory.mem0_api_key.get_secret_value(),
+            mode=resolved_settings.memory.mem0_mode,
+            timeout_seconds=resolved_settings.memory.mem0_timeout_seconds,
+        )
+        if database is not None and use_mem0
+        else None
+    )
     memory_project_settings = settings_from_backend(resolved_settings, ProjectMemorySettings())
     selector_budget = (
         memory_project_settings.selector_timeout_seconds + 1.0
@@ -96,8 +110,10 @@ def create_role_app(
             enqueue_timeout_seconds=resolved_settings.memory.enqueue_timeout_ms / 1000,
             retrieval_limit=resolved_settings.memory.retrieval_limit,
             fail_open=resolved_settings.memory.fail_open_on_retrieval_error,
+            mem0=mem0_client,
+            app_prefix=resolved_settings.memory.mem0_app_prefix,
         )
-        if database is not None and lazy_memory is not None
+        if database is not None and (lazy_memory is not None or mem0_client is not None)
         else None
     )
     workflow_worker = (
@@ -177,6 +193,8 @@ def create_role_app(
                 await database.dispose()
             if lazy_memory is not None:
                 lazy_memory.close()
+            if mem0_client is not None:
+                await mem0_client.close()
             if memory_worker is not None:
                 memory_worker.close()
 

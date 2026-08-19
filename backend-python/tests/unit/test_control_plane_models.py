@@ -16,6 +16,7 @@ def test_control_plane_contains_all_current_legacy_entities() -> None:
     }
 
     assert set(tables) == {
+        "agent_session_bindings",
         "agents",
         "caves",
         "conversations",
@@ -30,6 +31,7 @@ def test_control_plane_contains_all_current_legacy_entities() -> None:
         "social_follows",
         "social_likes",
         "social_posts",
+        "skills",
         "team_members",
         "team_run_steps",
         "team_runs",
@@ -51,11 +53,7 @@ def test_legacy_encoded_values_use_native_postgresql_types() -> None:
 
 @pytest.mark.unit
 def test_hot_control_plane_queries_have_explicit_indexes() -> None:
-    indexes = {
-        index.name
-        for table in Base.metadata.tables.values()
-        for index in table.indexes
-    }
+    indexes = {index.name for table in Base.metadata.tables.values() for index in table.indexes}
 
     assert {
         "ix_projects_owner_recent",

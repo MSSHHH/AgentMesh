@@ -218,6 +218,28 @@ def test_deepseek_provider_exports_provider_specific_key_env(tmp_path: Path) -> 
 
 
 @pytest.mark.unit
+def test_claude_code_uses_deepseek_anthropic_endpoint_and_auth_token(
+    tmp_path: Path,
+) -> None:
+    invocation = build_invocation(
+        platform=AgentPlatform.CLAUDE_CODE,
+        invocation_id="claude-deepseek-fixture",
+        workspace=tmp_path,
+        authorized_workspace_root=tmp_path,
+        message="use deepseek",
+        provider=ProviderRuntime(
+            api_key="deepseek-secret",
+            base_url="https://api.deepseek.com/",
+            model="deepseek-v4-flash",
+        ),
+    )
+    env = dict(invocation.environment)
+    assert env["ANTHROPIC_BASE_URL"] == "https://api.deepseek.com/anthropic"
+    assert env["ANTHROPIC_AUTH_TOKEN"] == "deepseek-secret"
+    assert env["ANTHROPIC_API_KEY"] == "deepseek-secret"
+
+
+@pytest.mark.unit
 def test_opencode_uses_provider_prefixed_model_for_deepseek(tmp_path: Path) -> None:
     invocation = build_invocation(
         platform=AgentPlatform.OPENCODE,
@@ -342,11 +364,7 @@ async def test_chat_completion_returns_content(monkeypatch) -> None:
             return None
 
         def json(self) -> dict:
-            return {
-                "choices": [
-                    {"message": {"content": "整理后的结果"}}
-                ]
-            }
+            return {"choices": [{"message": {"content": "整理后的结果"}}]}
 
     class FakeClient:
         def __init__(self, *args, **kwargs) -> None:
@@ -361,8 +379,6 @@ async def test_chat_completion_returns_content(monkeypatch) -> None:
         async def post(self, url, **kwargs) -> FakeResponse:
             self._request = (url, kwargs)
             return FakeResponse()
-
-    captured: dict = {}
 
     class FakeAsyncClient:
         def __init__(self, *args, **kwargs) -> None:

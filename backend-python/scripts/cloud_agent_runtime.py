@@ -17,28 +17,29 @@ Endpoint layout:
 Usage: python scripts/cloud_agent_runtime.py [--port 8011]
 """
 
+# Chinese user-facing text and comments intentionally use full-width punctuation.
+# ruff: noqa: RUF001, RUF003
+
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import io
 import json
 import os
 import re
-import shutil
 import subprocess
-import tempfile
 import urllib.request
 import uuid
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-
 
 PLATFORMS = ("claude-code", "codex", "opencode", "hermes")
 
@@ -49,6 +50,12 @@ class PlatformConfig:
     api_key: str
     base_url: str
     model: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformResult:
+    text: str
+    provider_session_id: str | None
 
 
 def _env(name: str) -> str:
@@ -75,12 +82,15 @@ def invoke_platform(
     config: PlatformConfig,
     text: str,
     *,
-    mcp_servers: list[dict] | None = None,
-    skills: list[dict] | None = None,
-    file_skills: list[dict] | None = None,
-) -> str:
+    mcp_servers: list[object] | None = None,
+    skills: list[object] | None = None,
+    file_skills: list[object] | None = None,
+    context_id: str,
+) -> PlatformResult:
     """Run the configured CLI server-side and return its text output."""
 
+    state_dir = _session_directory(config.platform, context_id)
+    provider_session_id = _load_provider_session_id(state_dir)
     if config.platform == "claude-code":
         args = [
             "claude",
@@ -90,20 +100,27 @@ def invoke_platform(
             "--no-chrome",
             "--dangerously-skip-permissions",
         ]
-        env = {"ANTHROPIC_AUTH_TOKEN": config.api_key}
+        if provider_session_id:
+            args += ["--resume", provider_session_id]
+        else:
+            provider_session_id = context_id
+            args += ["--session-id", provider_session_id]
+        claude_env = {"ANTHROPIC_AUTH_TOKEN": config.api_key}
         if config.base_url:
             base = config.base_url
             if "deepseek" in base and not base.endswith("/anthropic"):
                 base = f"{base.rstrip('/')}/anthropic"
-            env["ANTHROPIC_BASE_URL"] = base
+            claude_env["ANTHROPIC_BASE_URL"] = base
         if config.model:
             args += ["--model", config.model]
         output = _run(
             args,
-            env,
+            claude_env,
             claude_code_mcp=mcp_servers,
             file_skills=file_skills,
             inline_skills=skills,
+            state_dir=state_dir,
+            platform=config.platform,
         )
         try:
             # claude --output-format=json 输出 JSON 事件流（每行一个事件），
@@ -115,68 +132,112 @@ def invoke_platform(
                 and document.get("type") == "result"
                 and isinstance(document.get("result"), str)
             ):
-                return document["result"].strip() or output.strip()
+                text_output = document["result"].strip() or output.strip()
+                _save_provider_session_id(state_dir, provider_session_id)
+                return PlatformResult(text_output, provider_session_id)
             content = document.get("content") or []
-            return "".join(
-                str(item.get("text", ""))
-                for item in content
-                if isinstance(item, dict) and item.get("text")
-            ).strip() or output
+            text_output = (
+                "".join(
+                    str(item.get("text", ""))
+                    for item in content
+                    if isinstance(item, dict) and item.get("text")
+                ).strip()
+                or output
+            )
+            _save_provider_session_id(state_dir, provider_session_id)
+            return PlatformResult(text_output, provider_session_id)
         except (ValueError, TypeError):
-            return output.strip()
+            _save_provider_session_id(state_dir, provider_session_id)
+            return PlatformResult(output.strip(), provider_session_id)
     if config.platform == "codex":
-        args = ["codex", "exec", text]
+        args = ["codex", "exec", "--json"]
         # codex 不认 OPENAI_BASE_URL/OPENAI_MODEL 环境变量，必须通过
         # -c 传 model_provider 配置（config.toml 或 -c 覆盖均可）。
-        env: dict[str, str] = {}
+        codex_env: dict[str, str] = {}
         provider = _provider_prefix(config)
         if config.api_key:
-            env["DEEPSEEK_API_KEY"] = config.api_key
+            codex_env["DEEPSEEK_API_KEY"] = config.api_key
         if config.base_url:
             args += [
-                "-c", f'model_provider="{provider}"',
-                "-c", f'model="{config.model or provider + "-chat"}"',
-                "-c", (
-                    f'model_providers.{provider}.base_url="{config.base_url}"'
-                ),
-                "-c", (
-                    f'model_providers.{provider}.env_key="DEEPSEEK_API_KEY"'
-                ),
-                "-c", f'model_providers.{provider}.name="{provider.title()}"',
+                "-c",
+                f'model_provider="{provider}"',
+                "-c",
+                f'model="{config.model or provider + "-chat"}"',
+                "-c",
+                (f'model_providers.{provider}.base_url="{config.base_url}"'),
+                "-c",
+                (f'model_providers.{provider}.env_key="DEEPSEEK_API_KEY"'),
+                "-c",
+                f'model_providers.{provider}.name="{provider.title()}"',
             ]
         elif config.model:
             args += ["-m", config.model]
-        return _run(
+        if provider_session_id:
+            args += ["resume", provider_session_id, text]
+        else:
+            args.append(text)
+        output = _run(
             args,
-            env,
+            codex_env,
             inline_skills=skills,
-        ).strip()
+            state_dir=state_dir,
+            platform=config.platform,
+        )
+        provider_session_id = _json_string(output, {"thread_id", "threadId"}) or provider_session_id
+        _save_provider_session_id(state_dir, provider_session_id)
+        return PlatformResult(_codex_text(output), provider_session_id)
     if config.platform == "opencode":
-        args = ["opencode", "run", text]
-        env = {"OPENAI_API_KEY": config.api_key}
+        args = ["opencode", "run", text, "--format", "json"]
+        if provider_session_id:
+            args += ["--session", provider_session_id]
+        opencode_env = {"OPENAI_API_KEY": config.api_key}
         if config.base_url:
-            env["OPENAI_BASE_URL"] = config.base_url
+            opencode_env["OPENAI_BASE_URL"] = config.base_url
         if config.model:
             args += ["-m", f"{_provider_prefix(config)}/{config.model}"]
-        return _run(
+        output = _run(
             args,
-            env,
+            opencode_env,
             opencode_mcp=mcp_servers,
             file_skills=file_skills,
             inline_skills=skills,
-        ).strip()
+            state_dir=state_dir,
+            platform=config.platform,
+        )
+        provider_session_id = (
+            _json_string(output, {"sessionID", "sessionId", "session_id"}) or provider_session_id
+        )
+        _save_provider_session_id(state_dir, provider_session_id)
+        return PlatformResult(_opencode_text(output), provider_session_id)
     if config.platform == "hermes":
-        args = ["hermes", "-z", text]
-        env = {"HERMES_API_KEY": config.api_key}
+        args = ["hermes", "chat", "--quiet", "--query", text, "--source", "tool"]
+        if provider_session_id:
+            args += ["--resume", provider_session_id]
+        hermes_env = {"HERMES_API_KEY": config.api_key}
         if config.base_url:
-            env["HERMES_BASE_URL"] = config.base_url
+            hermes_env["HERMES_BASE_URL"] = config.base_url
         if config.model:
-            env["HERMES_MODEL"] = config.model
-        return _run(
+            hermes_env["HERMES_MODEL"] = config.model
+        output = _run(
             args,
-            env,
+            hermes_env,
             inline_skills=skills,
-        ).strip()
+            state_dir=state_dir,
+            platform=config.platform,
+        )
+        match = re.search(
+            r"(?:session[_ ]id)\s*:\s*([A-Za-z0-9._:-]+)",
+            output,
+            re.IGNORECASE,
+        )
+        provider_session_id = match.group(1) if match else provider_session_id
+        _save_provider_session_id(state_dir, provider_session_id)
+        visible = [
+            line
+            for line in output.splitlines()
+            if not re.search(r"(?:session[_ ]id|resume):", line, re.IGNORECASE)
+        ]
+        return PlatformResult("\n".join(visible).strip(), provider_session_id)
     raise RuntimeError(f"unsupported platform {config.platform}")
 
 
@@ -185,6 +246,99 @@ def _provider_prefix(config: PlatformConfig) -> str:
     if "deepseek" in base:
         return "deepseek"
     return "openai"
+
+
+def _session_directory(platform: str, context_id: str) -> Path:
+    root = Path(
+        _env("RUNTIME_SESSION_ROOT") or str(Path.home() / ".shrimpcrab" / "cloud-agent-sessions")
+    )
+    safe_context = hashlib.sha256(context_id.encode("utf-8")).hexdigest()
+    state_dir = root / platform / safe_context
+    state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    state_dir.chmod(0o700)
+    return state_dir
+
+
+def _load_provider_session_id(state_dir: Path) -> str | None:
+    path = state_dir / "session.json"
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8")).get("providerSessionId")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) and value else None
+
+
+def _save_provider_session_id(state_dir: Path, value: str | None) -> None:
+    if not value:
+        return
+    (state_dir / "session.json").write_text(
+        json.dumps({"providerSessionId": value}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _json_string(output: str, keys: set[str]) -> str | None:
+    def find(value: object) -> str | None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in keys and isinstance(child, str) and child:
+                    return child
+                found = find(child)
+                if found:
+                    return found
+        elif isinstance(value, list):
+            for child in value:
+                found = find(child)
+                if found:
+                    return found
+        return None
+
+    for line in output.splitlines():
+        try:
+            document = json.loads(line)
+        except ValueError:
+            continue
+        found = find(document)
+        if found:
+            return found
+    return None
+
+
+def _codex_text(output: str) -> str:
+    texts: list[str] = []
+    for line in output.splitlines():
+        try:
+            document = json.loads(line)
+        except ValueError:
+            continue
+        item = document.get("item") if isinstance(document, dict) else None
+        if (
+            isinstance(item, dict)
+            and item.get("type") == "agent_message"
+            and isinstance(item.get("text"), str)
+        ):
+            texts.append(item["text"])
+    return texts[-1].strip() if texts else output.strip()
+
+
+def _opencode_text(output: str) -> str:
+    texts: list[str] = []
+    for line in output.splitlines():
+        try:
+            document = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(document, dict):
+            continue
+        part = document.get("part")
+        candidate = part if isinstance(part, dict) else document
+        if candidate.get("type") in {"text", "assistant"} and isinstance(
+            candidate.get("text"), str
+        ):
+            texts.append(candidate["text"])
+    return "".join(texts).strip() if texts else output.strip()
 
 
 def _skill_frontmatter_name(content: str) -> str | None:
@@ -205,7 +359,7 @@ def _skill_cache_dir() -> Path:
     return Path.home() / ".shrimpcrab" / "skill-cache"
 
 
-def _resolve_skill_content(skill: dict) -> tuple[bytes, bool] | None:
+def _resolve_skill_content(skill: dict[str, Any]) -> tuple[bytes, bool] | None:
     """Return (raw bytes, is_archive) for a file skill.
 
     Prefers the runtime local cache keyed by objectKey; on a miss it fetches
@@ -226,20 +380,22 @@ def _resolve_skill_content(skill: dict) -> tuple[bytes, bool] | None:
     url = skill.get("contentUrl")
     if not isinstance(url, str) or not url:
         return None
+    if urlsplit(url).scheme.lower() not in {"http", "https"}:
+        return None
     try:
-        with urllib.request.urlopen(url, timeout=30) as response:
+        with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310
             data = response.read()
-    except Exception:  # noqa: BLE001 - 下载失败则跳过该技能
+    except Exception:
         return None
     try:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
         cache_file.write_bytes(data)
-    except Exception:  # noqa: BLE001 - 缓存写入失败不影响本次使用
+    except Exception:  # noqa: S110 - cache failure must not fail this invocation
         pass
     return data, bool(skill.get("archive"))
 
 
-def _install_inline_skills(directory: str, inline_skills: list[dict]) -> None:
+def _install_inline_skills(directory: str, inline_skills: list[object]) -> None:
     """Convert instruction-based skills into SKILL.md files so the CLI loads
     them dynamically (name + description first, content read on demand) —
     same mechanism as Claude Code's native skills, instead of injecting the
@@ -272,7 +428,7 @@ def _install_inline_skills(directory: str, inline_skills: list[dict]) -> None:
         (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
 
 
-def _install_file_skills(directory: str, file_skills: list[dict]) -> None:
+def _install_file_skills(directory: str, file_skills: list[object]) -> None:
     """Write uploaded file-based skills into the CLI skill directories.
 
     claude-code scans ``~/.claude/skills/<name>/SKILL.md``; opencode scans
@@ -312,7 +468,7 @@ def _install_file_skills(directory: str, file_skills: list[dict]) -> None:
                         target.parent.mkdir(parents=True, exist_ok=True)
                         target.write_bytes(zf.read(member))
                 continue
-            except Exception:  # noqa: BLE001 - 解压失败不阻塞调用
+            except Exception:  # noqa: S112 - invalid optional skill is skipped
                 continue
         text = content_bytes.decode("utf-8", errors="replace")
         if not text.strip():
@@ -328,96 +484,97 @@ def _run(
     args: list[str],
     extra_env: dict[str, str],
     *,
-    opencode_mcp: list[dict] | None = None,
-    claude_code_mcp: list[dict] | None = None,
-    file_skills: list[dict] | None = None,
-    inline_skills: list[dict] | None = None,
+    opencode_mcp: list[object] | None = None,
+    claude_code_mcp: list[object] | None = None,
+    file_skills: list[object] | None = None,
+    inline_skills: list[object] | None = None,
+    state_dir: Path,
+    platform: str,
 ) -> str:
-    # 不要用系统临时目录作为 HOME：codex CLI 会拒绝在 /tmp 或 /var/folders/...
-    # 下创建 helper binaries。改用固定工作根目录 + 每次独立子目录。
-    work_root = Path.home() / ".shrimpcrab" / "runtime-workdirs"
-    try:
-        work_root.mkdir(parents=True, exist_ok=True)
-        directory = tempfile.mkdtemp(prefix="cloud-agent-", dir=str(work_root))
-    except OSError:
-        directory = tempfile.mkdtemp(prefix="cloud-agent-runtime-")
-    try:
-        _install_file_skills(directory, file_skills or [])
-        _install_inline_skills(directory, inline_skills or [])
-        environment = {
-            **os.environ,
-            **extra_env,
-            "HOME": directory,
-            "CLAUDE_CONFIG_DIR": str(Path(directory) / ".claude"),
-        }
-        if opencode_mcp:
-            mcp_config: dict = {}
-            for server in opencode_mcp:
-                if not isinstance(server, dict) or not server.get("name"):
-                    continue
-                entry: dict = {
-                    "type": server.get("type", "stdio"),
-                    "enabled": True,
-                }
-                if server.get("url"):
-                    entry["url"] = server["url"]
-                if server.get("command"):
-                    entry["command"] = server["command"]
-                if server.get("args"):
-                    entry["args"] = server["args"]
-                if server.get("headers"):
-                    entry["headers"] = server["headers"]
-                mcp_config[server["name"]] = entry
-            (Path(directory) / "opencode.json").write_text(
-                json.dumps({"mcp": mcp_config}, ensure_ascii=False),
-                encoding="utf-8",
-            )
-        if claude_code_mcp:
-            claude_mcp_config: dict = {}
-            for server in claude_code_mcp:
-                if not isinstance(server, dict) or not server.get("name"):
-                    continue
-                entry: dict = {
-                    "type": server.get("type", "stdio"),
-                }
-                if server.get("url"):
-                    entry["url"] = server["url"]
-                if server.get("command"):
-                    entry["command"] = server["command"]
-                if server.get("args"):
-                    entry["args"] = server["args"]
-                if server.get("headers"):
-                    entry["headers"] = server["headers"]
-                claude_mcp_config[server["name"]] = entry
-            (Path(directory) / ".mcp.json").write_text(
-                json.dumps({"mcpServers": claude_mcp_config}, ensure_ascii=False),
-                encoding="utf-8",
-            )
-        completed = subprocess.run(
-            args,
-            capture_output=True,
-            text=True,
-            cwd=directory,
-            env=environment,
-            timeout=300,
+    # The directory is intentionally persistent: native CLIs keep their own
+    # session databases here and a later A2A call with the same contextId can
+    # resume without AgentMesh replaying messages.
+    workspace = state_dir / "workspace"
+    home = state_dir / "home"
+    workspace.mkdir(parents=True, exist_ok=True)
+    home.mkdir(parents=True, exist_ok=True)
+    directory = str(workspace)
+    _install_file_skills(directory, file_skills or [])
+    _install_inline_skills(directory, inline_skills or [])
+    environment = {
+        **os.environ,
+        **extra_env,
+        "HOME": str(home),
+        "CLAUDE_CONFIG_DIR": str(state_dir / "claude"),
+        "CODEX_HOME": str(state_dir / "codex"),
+        "HERMES_HOME": str(state_dir / "hermes"),
+        "XDG_CONFIG_HOME": str(state_dir / "xdg-config"),
+        "XDG_DATA_HOME": str(state_dir / "xdg-data"),
+        "XDG_CACHE_HOME": str(state_dir / "xdg-cache"),
+    }
+    if opencode_mcp:
+        mcp_config: dict[str, Any] = {}
+        for server in opencode_mcp:
+            if not isinstance(server, dict) or not server.get("name"):
+                continue
+            opencode_entry: dict[str, Any] = {
+                "type": server.get("type", "stdio"),
+                "enabled": True,
+            }
+            if server.get("url"):
+                opencode_entry["url"] = server["url"]
+            if server.get("command"):
+                opencode_entry["command"] = server["command"]
+            if server.get("args"):
+                opencode_entry["args"] = server["args"]
+            if server.get("headers"):
+                opencode_entry["headers"] = server["headers"]
+            mcp_config[str(server["name"])] = opencode_entry
+        (Path(directory) / "opencode.json").write_text(
+            json.dumps({"mcp": mcp_config}, ensure_ascii=False),
+            encoding="utf-8",
         )
-        if completed.returncode != 0:
-            detail = (
-                completed.stderr or completed.stdout or "unknown error"
-            ).strip()[:500]
-            raise RuntimeError(
-                f"CLI exited {completed.returncode}: {detail}"
-            )
-        return completed.stdout or completed.stderr or ""
-    finally:
-        shutil.rmtree(directory, ignore_errors=True)
+    if claude_code_mcp:
+        claude_mcp_config: dict[str, Any] = {}
+        for server in claude_code_mcp:
+            if not isinstance(server, dict) or not server.get("name"):
+                continue
+            claude_entry: dict[str, Any] = {
+                "type": server.get("type", "stdio"),
+            }
+            if server.get("url"):
+                claude_entry["url"] = server["url"]
+            if server.get("command"):
+                claude_entry["command"] = server["command"]
+            if server.get("args"):
+                claude_entry["args"] = server["args"]
+            if server.get("headers"):
+                claude_entry["headers"] = server["headers"]
+            claude_mcp_config[str(server["name"])] = claude_entry
+        (Path(directory) / ".mcp.json").write_text(
+            json.dumps({"mcpServers": claude_mcp_config}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+    completed = subprocess.run(  # noqa: S603 - executable and argv are platform-built
+        args,
+        capture_output=True,
+        text=True,
+        cwd=directory,
+        env=environment,
+        timeout=300,
+        check=False,
+    )
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "unknown error").strip()[:500]
+        raise RuntimeError(f"{platform} CLI exited {completed.returncode}: {detail}")
+    return completed.stdout or completed.stderr or ""
 
 
 def create_app() -> FastAPI:
     configs = load_configs()
     app = FastAPI(title="ShrimpCrab Cloud Agent Runtime")
 
-    def card_for(platform: str) -> dict:
+    def card_for(platform: str) -> dict[str, Any]:
         config = configs[platform]
         return {
             "name": f"云 {platform} Agent",
@@ -433,7 +590,7 @@ def create_app() -> FastAPI:
         prefix = f"/{platform}"
 
         @app.get(prefix + "/.well-known/agentcard.json")
-        async def agent_card(_platform: str = platform) -> dict:
+        async def agent_card(_platform: str = platform) -> dict[str, Any]:
             return card_for(_platform)
 
         @app.post(prefix)
@@ -455,39 +612,47 @@ def create_app() -> FastAPI:
             params = body.get("params") or {}
             agent_config = params.get("agentConfig") or {}
             message = params.get("message") or {}
-            print(
+            context_id = str(message.get("contextId") or params.get("sessionId") or uuid.uuid4())
+            file_skill_log = [
+                {
+                    "name": skill.get("name"),
+                    "filename": skill.get("filename"),
+                    "archive": skill.get("archive"),
+                    "objectKey": skill.get("objectKey"),
+                }
+                for skill in (agent_config.get("fileSkills") or [])
+                if isinstance(skill, dict)
+            ]
+            print(  # noqa: T201 - standalone runtime emits operator diagnostics
                 f"[cloud-agent] platform={_platform} "
-                f"mcpServers={json.dumps(agent_config.get('mcpServers') or [], ensure_ascii=False)} "
+                "mcpServers="
+                f"{json.dumps(agent_config.get('mcpServers') or [], ensure_ascii=False)} "
                 f"skills={json.dumps(agent_config.get('skills') or [], ensure_ascii=False)} "
-                f"fileSkills={json.dumps([{'name': s.get('name'), 'filename': s.get('filename'), 'archive': s.get('archive'), 'objectKey': s.get('objectKey')} for s in (agent_config.get('fileSkills') or []) if isinstance(s, dict)], ensure_ascii=False)}",
+                f"fileSkills={json.dumps(file_skill_log, ensure_ascii=False)}",
                 flush=True,
             )
             parts = message.get("parts") or []
-            text = "".join(
-                part.get("text", "")
-                for part in parts
-                if isinstance(part, dict)
-            )
+            text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
             task_id = str(uuid.uuid4().hex)
             try:
-                output = invoke_platform(
+                result = invoke_platform(
                     configs[_platform],
                     text,
                     mcp_servers=agent_config.get("mcpServers"),
                     skills=agent_config.get("skills"),
                     file_skills=agent_config.get("fileSkills"),
+                    context_id=context_id,
                 )
-            except Exception as error:  # noqa: BLE001 - surface to caller
+            except Exception as error:
                 return JSONResponse(
                     {
                         "jsonrpc": "2.0",
                         "id": request_id,
                         "result": {
                             "id": task_id,
+                            "contextId": context_id,
                             "status": "failed",
-                            "artifacts": [
-                                {"parts": [{"text": f"执行失败：{error}"}]}
-                            ],
+                            "artifacts": [{"parts": [{"text": f"执行失败：{error}"}]}],
                         },
                     }
                 )
@@ -497,21 +662,19 @@ def create_app() -> FastAPI:
                     "id": request_id,
                     "result": {
                         "id": task_id,
+                        "contextId": context_id,
                         "status": "completed",
-                        "artifacts": [{"parts": [{"text": output}]}],
+                        "artifacts": [{"parts": [{"text": result.text}]}],
                     },
                 }
             )
 
     @app.get("/.well-known/agentcard.json")
-    async def root_card() -> dict:
+    async def root_card() -> dict[str, Any]:
         return {
             "name": "ShrimpCrab 云 Agent 运行时",
             "description": "服务器侧多平台 Agent 运行时",
-            "skills": [
-                {"id": platform, "name": platform}
-                for platform in configs
-            ],
+            "skills": [{"id": platform, "name": platform} for platform in configs],
             "capabilities": {"streaming": False, "pushNotifications": False},
         }
 
@@ -521,6 +684,6 @@ def create_app() -> FastAPI:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8011)
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="0.0.0.0")  # noqa: S104 - server entrypoint
     args = parser.parse_args()
     uvicorn.run(create_app(), host=args.host, port=args.port)

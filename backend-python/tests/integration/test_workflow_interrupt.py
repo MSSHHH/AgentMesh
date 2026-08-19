@@ -1,23 +1,31 @@
 """Durable workflow interrupt / user-approval / resume integration tests."""
 
+# Chinese fixtures intentionally use full-width punctuation.
+# ruff: noqa: RUF001
+
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+import hashlib
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import FastAPI
+from google.adk.sessions import DatabaseSessionService
+from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import func, select
 from testcontainers.community.postgres import PostgresContainer
 
+from shrimpcrab.api.internal_memory_routes import create_internal_memory_router
 from shrimpcrab.config import DatabaseSettings
+from shrimpcrab.memory.gateway import MemoryContext, WorkflowMemorySnapshot
 from shrimpcrab.persistence.control_plane import Project, User
 from shrimpcrab.persistence.database import Database
-from shrimpcrab.persistence.repositories import TenantRepository
 from shrimpcrab.persistence.workflow_models import (
     WorkflowActivation,
     WorkflowEvent,
@@ -34,7 +42,6 @@ from shrimpcrab.workflow.service import (
     WorkflowExecutionService,
     _non_task_reply,
 )
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 POSTGRES_IMAGE = "pgvector/pgvector:0.8.6-pg17-bookworm"
@@ -143,8 +150,6 @@ def database() -> Iterator[Database]:
 
 
 def durable_adapter_factory(database: Database):
-    from google.adk.sessions import DatabaseSessionService
-
     session_service = DatabaseSessionService(db_engine=database.engine)
     return lambda: GoogleAdkRuntimeAdapter(session_service=session_service)
 
@@ -204,9 +209,7 @@ async def test_approval_interrupt_pauses_and_resumes(
         assert interrupt is None
         interrupts = (
             await session.scalars(
-                select(WorkflowInterrupt).where(
-                    WorkflowInterrupt.execution_id == execution_id
-                )
+                select(WorkflowInterrupt).where(WorkflowInterrupt.execution_id == execution_id)
             )
         ).all()
         assert len(interrupts) == 1
@@ -230,23 +233,10 @@ async def test_approval_interrupt_pauses_and_resumes(
         assert execution.status == ExecutionStatus.SUCCEEDED
         events = (
             await session.scalars(
-                select(WorkflowEvent).where(
-                    WorkflowEvent.execution_id == execution_id
-                )
+                select(WorkflowEvent).where(WorkflowEvent.execution_id == execution_id)
             )
         ).all()
-        for debug_event in events:
-            print(
-                "EVENT",
-                debug_event.type,
-                debug_event.node_id,
-                "payload=",
-                debug_event.payload,
-            )
-        assert any(
-            event.payload.get("route") == "approved"
-            for event in events
-        )
+        assert any(event.payload.get("route") == "approved" for event in events)
 
 
 @pytest.mark.asyncio
@@ -298,9 +288,7 @@ async def test_approval_rejection_routes_to_rejected_branch(
         runtime = WorkflowRuntimeRepository(session)
         interrupt = (
             await session.scalars(
-                select(WorkflowInterrupt).where(
-                    WorkflowInterrupt.execution_id == execution_id
-                )
+                select(WorkflowInterrupt).where(WorkflowInterrupt.execution_id == execution_id)
             )
         ).one()
         await runtime.respond_interrupt(
@@ -312,21 +300,14 @@ async def test_approval_rejection_routes_to_rejected_branch(
     await service.execute(owner, execution_id, worker_id="interrupt-worker")
 
     async with database.session() as session:
-        execution = await WorkflowRuntimeRepository(session).get_execution(
-            owner, execution_id
-        )
+        execution = await WorkflowRuntimeRepository(session).get_execution(owner, execution_id)
         assert execution.status == ExecutionStatus.SUCCEEDED
         events = (
             await session.scalars(
-                select(WorkflowEvent).where(
-                    WorkflowEvent.execution_id == execution_id
-                )
+                select(WorkflowEvent).where(WorkflowEvent.execution_id == execution_id)
             )
         ).all()
-        assert any(
-            event.payload.get("route") == "rejected"
-            for event in events
-        )
+        assert any(event.payload.get("route") == "rejected" for event in events)
 
 
 @pytest.mark.asyncio
@@ -375,39 +356,29 @@ async def test_user_pause_and_resume_running_execution(
 
     # User requests a pause before/while running; the worker pauses the run.
     async with database.session() as session:
-        paused_view = await WorkflowRuntimeRepository(session).request_pause(
-            owner, execution_id
-        )
+        paused_view = await WorkflowRuntimeRepository(session).request_pause(owner, execution_id)
         assert paused_view.pause_requested_at is not None
 
     await service.execute(owner, execution_id, worker_id="pause-worker")
 
     async with database.session() as session:
-        execution = await WorkflowRuntimeRepository(session).get_execution(
-            owner, execution_id
-        )
+        execution = await WorkflowRuntimeRepository(session).get_execution(owner, execution_id)
         assert execution.status == ExecutionStatus.PAUSED
         assert execution.pause_requested_at is None
 
     # User resumes; the run continues to completion.
     async with database.session() as session:
-        resumed = await WorkflowRuntimeRepository(session).request_resume(
-            owner, execution_id
-        )
+        resumed = await WorkflowRuntimeRepository(session).request_resume(owner, execution_id)
         assert resumed.status == ExecutionStatus.QUEUED
 
     await service.execute(owner, execution_id, worker_id="pause-worker")
 
     async with database.session() as session:
-        execution = await WorkflowRuntimeRepository(session).get_execution(
-            owner, execution_id
-        )
+        execution = await WorkflowRuntimeRepository(session).get_execution(owner, execution_id)
         assert execution.status == ExecutionStatus.SUCCEEDED
         events = (
             await session.scalars(
-                select(WorkflowEvent).where(
-                    WorkflowEvent.execution_id == execution_id
-                )
+                select(WorkflowEvent).where(WorkflowEvent.execution_id == execution_id)
             )
         ).all()
         assert any(event.type == "execution.paused" for event in events)
@@ -459,16 +430,12 @@ async def test_user_cancel_stops_running_execution(
     )
 
     async with database.session() as session:
-        await WorkflowRuntimeRepository(session).request_cancel(
-            owner, execution_id
-        )
+        await WorkflowRuntimeRepository(session).request_cancel(owner, execution_id)
 
     await service.execute(owner, execution_id, worker_id="cancel-worker")
 
     async with database.session() as session:
-        execution = await WorkflowRuntimeRepository(session).get_execution(
-            owner, execution_id
-        )
+        execution = await WorkflowRuntimeRepository(session).get_execution(owner, execution_id)
         assert execution.status == ExecutionStatus.CANCELLED
 
 
@@ -483,6 +450,46 @@ class FinalizingFixtureBackend(FixtureAgentBackend):
         return self._polished
 
 
+class KnowledgeFixtureBackend(FinalizingFixtureBackend):
+    def __init__(self, polished: str, knowledge_summary: str) -> None:
+        super().__init__(polished)
+        self.knowledge_summary = knowledge_summary
+        self.node_outputs: list[dict[str, object]] = []
+
+    async def summarize_workflow_knowledge(
+        self,
+        principal,
+        *,
+        task: str,
+        node_outputs: list[dict[str, object]],
+    ) -> str:
+        del principal, task
+        self.node_outputs = node_outputs
+        return self.knowledge_summary
+
+
+class RecordingMemoryGateway:
+    def __init__(self) -> None:
+        self.requests = []
+
+    async def enqueue(self, principal, request) -> str:
+        del principal
+        self.requests.append(request)
+        return "memory-job"
+
+    async def retrieve(self, principal, **kwargs) -> MemoryContext:
+        del principal, kwargs
+        return MemoryContext("", None)
+
+    async def retrieve_workflow_snapshot(
+        self,
+        principal,
+        **kwargs,
+    ) -> WorkflowMemorySnapshot:
+        del principal, kwargs
+        return WorkflowMemorySnapshot("fixture-app", "")
+
+
 async def _run_linear(
     database: Database,
     backend,
@@ -490,6 +497,7 @@ async def _run_linear(
     key: str,
     user_id: str,
     task: str = "run once",
+    memory_gateway=None,
 ):
     owner = Principal(user_id)
     now = datetime.now(UTC)
@@ -529,12 +537,11 @@ async def _run_linear(
         database,
         agent_backend=backend,
         adapter_factory=durable_adapter_factory(database),
+        memory_gateway=memory_gateway,
     )
     await service.execute(owner, execution_id, worker_id=f"{user_id}-worker")
     async with database.session() as session:
-        return await WorkflowRuntimeRepository(session).get_execution(
-            owner, execution_id
-        )
+        return await WorkflowRuntimeRepository(session).get_execution(owner, execution_id)
 
 
 @pytest.mark.asyncio
@@ -567,6 +574,61 @@ async def test_finalizer_failure_falls_back_to_raw_output(
 
 
 @pytest.mark.asyncio
+async def test_workflow_knowledge_uses_persisted_node_outputs_as_memory_source(
+    database: Database,
+) -> None:
+    backend = KnowledgeFixtureBackend(
+        polished="用户可见的最终回答",
+        knowledge_summary="支付回调必须使用 paymentId 保证幂等。",
+    )
+    memory_gateway = RecordingMemoryGateway()
+    execution = await _run_linear(
+        database,
+        backend,
+        key="knowledge-summary-1",
+        user_id="knowledge-summary",
+        task="分析支付回调并给出结论",
+        memory_gateway=memory_gateway,
+    )
+
+    result = execution.final_result or {}
+    assert result["text"] == "用户可见的最终回答"
+    knowledge = result["memoryKnowledge"]
+    assert knowledge["schemaVersion"] == "1.0"
+    assert knowledge["summary"] == "支付回调必须使用 paymentId 保证幂等。"
+    assert len(knowledge["activationIds"]) == 1
+    assert len(backend.node_outputs) == 1
+    assert backend.node_outputs[0]["nodeId"] == "worker"
+    assert backend.node_outputs[0]["ordinal"] == 1
+    assert str(backend.node_outputs[0]["text"]).startswith("worker: 分析支付回调并给出结论")
+    assert len(memory_gateway.requests) == 1
+    source = memory_gateway.requests[0].sources[0]
+    assert source.source_id == f"workflow:{execution.id}:knowledge"
+    assert source.logical_path == f"workflows/{execution.id}/knowledge"
+
+    async def api_session():
+        async with database.session() as session:
+            yield session
+
+    token = SecretStr("knowledge-source-token")
+    api = FastAPI()
+    api.include_router(create_internal_memory_router(api_session, service_token=token))
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as client:
+        response = await client.get(
+            f"/internal/v1/workflow-executions/{execution.id}/memory-sources/{source.source_id}",
+            headers={"Authorization": f"Bearer {token.get_secret_value()}"},
+        )
+    assert response.status_code == 200
+    content = response.json()["content"]
+    assert "支付回调必须使用 paymentId 保证幂等。" in content
+    assert "worker: 分析支付回调并给出结论" in content
+    assert response.json()["contentHash"] == source.content_hash
+    assert response.json()["contentHash"] == (
+        f"sha256:{hashlib.sha256(content.encode()).hexdigest()}"
+    )
+
+
+@pytest.mark.asyncio
 async def test_intent_gate_completes_greeting_without_running_agents(
     database: Database,
 ) -> None:
@@ -584,9 +646,7 @@ async def test_intent_gate_completes_greeting_without_running_agents(
             await session.scalar(
                 select(func.count())
                 .select_from(WorkflowActivation)
-                .where(
-                    WorkflowActivation.execution_id == execution.id
-                )
+                .where(WorkflowActivation.execution_id == execution.id)
             )
             or 0
         )
@@ -610,9 +670,7 @@ async def test_intent_gate_allows_actionable_tasks_to_run(
             await session.scalar(
                 select(func.count())
                 .select_from(WorkflowActivation)
-                .where(
-                    WorkflowActivation.execution_id == execution.id
-                )
+                .where(WorkflowActivation.execution_id == execution.id)
             )
             or 0
         )

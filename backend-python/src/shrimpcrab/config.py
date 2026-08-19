@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, HttpUrl, PositiveInt, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -112,6 +112,7 @@ class AgentRuntimeSettings(BaseModel):
     """External Agent CLI process boundary settings."""
 
     temp_root: Path = Path("./data/runtime")
+    session_root: Path = Path("./data/agent-sessions")
     invocation_timeout_seconds: PositiveInt = 1800
     termination_grace_seconds: PositiveInt = 10
     max_output_bytes: PositiveInt = 16 * 1024 * 1024
@@ -139,11 +140,25 @@ class MemorySettings(BaseModel):
     """Project Memory gateway settings."""
 
     enabled: bool = True
+    provider: Literal["legacy", "mem0"] = "legacy"
     retrieval_timeout_ms: PositiveInt = 750
     retrieval_limit: PositiveInt = 20
     enqueue_timeout_ms: PositiveInt = 250
     fail_open_on_retrieval_error: bool = True
     service_token: SecretStr = SecretStr("local-memory-service-token-change-me")
+    mem0_mode: Literal["platform", "oss"] = "platform"
+    mem0_base_url: str = "https://api.mem0.ai"
+    mem0_api_key: SecretStr = SecretStr("")
+    mem0_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    mem0_app_prefix: str = "agentmesh"
+
+    @model_validator(mode="after")
+    def validate_mem0(self) -> Self:
+        if not self.mem0_base_url.startswith(("http://", "https://")):
+            raise ValueError("Mem0 base URL must use HTTP or HTTPS")
+        if not self.mem0_app_prefix.strip():
+            raise ValueError("Mem0 app prefix must not be empty")
+        return self
 
 
 class FeishuSettings(BaseModel):

@@ -85,9 +85,7 @@ class MarketAgentVersion(Base):
     checksum: Mapped[str] = mapped_column(String(128), nullable=False)
     changelog: Mapped[str] = mapped_column(Text, nullable=False, default="")
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
-    manifest: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, default=dict
-    )
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -231,6 +229,45 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class AgentSessionBinding(TimestampMixin, Base):
+    """Tenant-scoped mapping from an AgentMesh context to provider session state.
+
+    This table deliberately stores identifiers and lifecycle metadata only. The
+    provider remains responsible for its native transcript/state, and no
+    platform-level message replay is implemented here.
+    """
+
+    __tablename__ = "agent_session_bindings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "agent_id", "scope_key"),
+        UniqueConstraint("context_id"),
+        Index("ix_agent_session_bindings_owner_status", "user_id", "status"),
+        Index("ix_agent_session_bindings_agent_updated", "agent_id", "updated_at"),
+        {"schema": SCHEMA},
+    )
+
+    id: Mapped[str] = mapped_column(String(ID_LENGTH), primary_key=True)
+    context_id: Mapped[str] = mapped_column(String(ID_LENGTH), nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), nullable=False
+    )
+    agent_id: Mapped[str] = mapped_column(
+        ForeignKey(f"{SCHEMA}.agents.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[str | None] = mapped_column(String(ID_LENGTH))
+    conversation_id: Mapped[str | None] = mapped_column(Text)
+    workflow_execution_id: Mapped[str | None] = mapped_column(String(ID_LENGTH))
+    node_id: Mapped[str | None] = mapped_column(String(255))
+    scope_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    strategy: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_session_id: Mapped[str | None] = mapped_column(String(255))
+    external_context_id: Mapped[str | None] = mapped_column(String(255))
+    provider_state_path: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    reset_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class Team(TimestampMixin, Base):
     __tablename__ = "teams"
     __table_args__ = (UniqueConstraint("user_id", "name"), {"schema": SCHEMA})
@@ -341,10 +378,8 @@ class Project(TimestampMixin, Base):
     git_commit: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
     last_opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # 项目级 MCP 服务器配置（绑资源实例：不同项目连不同的库/服务）
-    mcp_servers: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONB, nullable=False, default=list
-    )
+    # Project-scoped MCP configuration binds each project to its own resources.
+    mcp_servers: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
 
 
 class SocialPost(TimestampMixin, Base):

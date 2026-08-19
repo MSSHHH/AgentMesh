@@ -147,6 +147,7 @@ services:
       - ./next-lobster-platform/public/claw_profile:/app/claw_profile:ro
       - python-venv:/app/.venv
       - workflow-runtime:/app/data/runtime
+      - agent-session-state:/app/data/agent-sessions
     healthcheck:
       test:
         [
@@ -221,5 +222,6 @@ volumes:
   minio-data:
   python-venv:
   workflow-runtime:
+  agent-session-state:
   prometheus-data:
   grafana-data:

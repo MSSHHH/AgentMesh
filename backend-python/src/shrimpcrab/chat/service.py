@@ -51,6 +51,7 @@ class ChatAgentJobHandler:
                 "chatSessionId": payload["chatSessionId"],
                 "conversationId": payload["conversationId"],
                 "__principalUserId": principal.user_id,
+                **({"__projectId": str(payload["projectId"])} if payload.get("projectId") else {}),
             },
             agent_instance_id=str(payload["agentId"]),
         )
@@ -71,9 +72,7 @@ class ChatAgentJobHandler:
                         "text": str(payload["content"]),
                         "memoryContext": memory_context.text,
                         "memoryProvenance": {
-                            "selectedVersionIds": list(
-                                memory_context.selected_version_ids
-                            ),
+                            "selectedVersionIds": list(memory_context.selected_version_ids),
                             "untrusted": True,
                         },
                     },
